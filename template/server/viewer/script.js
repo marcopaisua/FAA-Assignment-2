@@ -38,7 +38,7 @@ const NORD = {
 canvas.width = width * TILE_SIZE;
 canvas.height = height * TILE_SIZE;
 
-const client = new GameClient(8765);
+const client = new GameClient();
 
 client.onSetup = (data) => {
     width = data.width;
@@ -57,11 +57,136 @@ client.onUpdate = (data) => {
     statusEl.innerText = state;
     statusEl.className = 'badge ' + (state === 'RUNNING' ? 'badge-running' : 'badge-lobby');
     
+    updateManualState(data);
     draw(data);
 };
 
 startBtn.onclick = () => client.sendCommand('START');
-resetBtn.onclick = () => client.sendCommand('RESET');
+resetBtn.onclick = () => {
+    heldKeys.clear();
+    client.sendCommand('RESET');
+};
+
+
+// Manual play uses the same agent protocol as the Python agents.
+const manualBtn = document.getElementById('manual-btn');
+const manualStatus = document.getElementById('manual-status');
+const heldKeys = new Set();
+const movementKeys = new Map([
+    ['KeyA', 'WEST'], ['ArrowLeft', 'WEST'],
+    ['KeyD', 'EAST'], ['ArrowRight', 'EAST'],
+]);
+let manualSocket = null;
+let manualPlayerId = null;
+let latestState = null;
+let manualTimeout = null;
+let lastMoveAt = -Infinity;
+let lastShotAt = -Infinity;
+
+function stopManual(message = 'Spectator mode. Leaving manual play resets your run.') {
+    const socket = manualSocket;
+    manualSocket = null;
+    manualPlayerId = null;
+    heldKeys.clear();
+    clearTimeout(manualTimeout);
+    if (socket) socket.close();
+    manualBtn.textContent = 'Play manually';
+    manualStatus.textContent = message;
+    manualBtn.disabled = !latestState || latestState.player_id !== null;
+}
+
+function updateManualState(data) {
+    latestState = data;
+    if (manualSocket) {
+        if (manualPlayerId !== null && data.player_id !== manualPlayerId) {
+            stopManual('Another agent controls the player. Stop it before playing manually.');
+            return;
+        }
+        if (data.game_over || data._framework.state !== 'RUNNING') heldKeys.clear();
+    } else {
+        manualBtn.disabled = data.player_id !== null;
+        manualStatus.textContent = data.player_id !== null
+            ? 'An agent controls the player. Stop it before playing manually.'
+            : 'Spectator mode. Choose Play manually to use the keyboard.';
+    }
+}
+
+manualBtn.onclick = () => {
+    if (manualSocket) {
+        stopManual();
+        return;
+    }
+    if (!latestState || latestState.player_id !== null) return;
+    const socket = new WebSocket(GameClient.wsUrl());
+    manualSocket = socket;
+    lastMoveAt = -Infinity;
+    lastShotAt = -Infinity;
+    manualBtn.textContent = 'Stop playing';
+    manualStatus.textContent = 'Connecting keyboard controls…';
+    manualTimeout = setTimeout(() => {
+        if (manualSocket === socket) stopManual('Connection timed out. Try again.');
+    }, 5000);
+    socket.onopen = () => {
+        if (manualSocket === socket) {
+            socket.send(JSON.stringify({ client: 'agent', name: 'Browser keyboard' }));
+        }
+    };
+    socket.onmessage = (event) => {
+        if (manualSocket !== socket) return;
+        const data = JSON.parse(event.data);
+        if (data.type === 'setup') {
+            manualPlayerId = data.player_id;
+            clearTimeout(manualTimeout);
+            manualStatus.textContent = 'A/D or ←/→ to move · Space to shoot. Click the game to focus. Stopping resets this run.';
+            canvas.focus();
+        } else if (data.type === 'reset') {
+            heldKeys.clear();
+        }
+    };
+    socket.onerror = () => {
+        if (manualSocket === socket) stopManual('Could not connect keyboard controls. Check the server and try again.');
+    };
+    socket.onclose = () => {
+        if (manualSocket === socket) stopManual('Keyboard disconnected. Choose Play manually to reconnect.');
+    };
+};
+
+function sendKeyboardActions(now) {
+    if (!manualSocket || manualSocket.readyState !== WebSocket.OPEN ||
+        manualPlayerId === null || latestState?.player_id !== manualPlayerId ||
+        latestState.game_over || latestState._framework.state !== 'RUNNING' ||
+        document.activeElement !== canvas || document.hidden) return;
+    const west = heldKeys.has('KeyA') || heldKeys.has('ArrowLeft');
+    const east = heldKeys.has('KeyD') || heldKeys.has('ArrowRight');
+    if (west !== east && now - lastMoveAt >= 100) {
+        manualSocket.send(JSON.stringify({ action: 'move', direction: west ? 'WEST' : 'EAST' }));
+        lastMoveAt = now;
+    }
+    if (heldKeys.has('Space') && now - lastShotAt >= 100) {
+        manualSocket.send(JSON.stringify({ action: 'shoot' }));
+        lastShotAt = now;
+    }
+}
+
+canvas.addEventListener('click', () => canvas.focus());
+document.addEventListener('keydown', (event) => {
+    if (!manualSocket || document.activeElement !== canvas || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!movementKeys.has(event.code) && event.code !== 'Space') return;
+    event.preventDefault();
+    if (event.repeat) return;
+    heldKeys.add(event.code);
+    sendKeyboardActions(performance.now());
+});
+document.addEventListener('keyup', (event) => {
+    heldKeys.delete(event.code);
+    if (manualSocket && document.activeElement === canvas &&
+        (movementKeys.has(event.code) || event.code === 'Space')) event.preventDefault();
+});
+canvas.addEventListener('blur', () => heldKeys.clear());
+window.addEventListener('blur', () => heldKeys.clear());
+document.addEventListener('visibilitychange', () => heldKeys.clear());
+window.addEventListener('pagehide', () => stopManual());
+setInterval(() => sendKeyboardActions(performance.now()), 25);
 
 function draw(state) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);

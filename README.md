@@ -24,7 +24,7 @@ The agent method and evaluation protocol are still to be decided.
 
 The template comes from [detiuaveiro/ai-space-invader-template](https://github.com/detiuaveiro/ai-space-invader-template).
 The unused documentation workflow, template ignore file and decorative logo have
-been removed. Game code and tests are unchanged.
+been removed. Game rules are unchanged. The viewer also supports browser keyboard controls.
 Keep game rules unchanged so results remain comparable. Document any necessary fixes.
 Future agent code belongs in `template/agents/`, as required by the brief.
 Add evaluation scripts, results and figures when those parts are implemented.
@@ -53,7 +53,17 @@ cd template
 python -m server.server --host 127.0.0.1 --seed 42
 ```
 
-Open <http://localhost:8765/>. In a second terminal, from the repository root:
+Open <http://localhost:8765/> and click **Play manually**. Use **A/D** or the
+**left/right arrows** to move and **Space** to shoot. Hold a key to repeat.
+Click the game canvas to restore keyboard focus if needed. Keyboard input clears
+when the game loses focus. After Reset, click Start to resume.
+
+Only one agent controls the player at a time. Stop any Python agent before
+choosing manual play. Click **Stop playing** to release control; this resets the
+current run, as disconnecting the terminal agent does.
+
+To watch the random agent instead, stay in spectator mode and run the following
+in a second terminal, from the repository root:
 
 ```bash
 source .venv/bin/activate
@@ -61,11 +71,8 @@ cd template
 python -m agents.dummy_agent --seed 42
 ```
 
-For manual play, replace the final command with:
-
-```bash
-python -m agents.manual_agent
-```
+The original terminal controls remain available through
+`python -m agents.manual_agent` from `template/`.
 
 The server seed controls game randomness; the dummy agent seed controls its
 random actions. Record both, along with FPS and the evaluation stopping rule.

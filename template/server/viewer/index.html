@@ -18,11 +18,13 @@
             <span>Max Score: <span id="high_score" style="color: var(--nord13);">0</span></span>
             <span>Status: <span id="status" class="badge badge-lobby">LOBBY</span></span>
         </div>
-        <canvas id="game-canvas" class="game-viewport" width="440" height="440" style="display: block; margin: 0 auto 20px;"></canvas>
+        <canvas id="game-canvas" tabindex="0" aria-label="Space Invaders game. A or left arrow, D or right arrow to move, Space to shoot." class="game-viewport" width="440" height="440" style="display: block; margin: 0 auto 20px;"></canvas>
         <div id="controls" style="display: flex; gap: 15px; justify-content: center;">
+            <button id="manual-btn" class="btn btn-primary" disabled>Play manually</button>
             <button id="start-btn" class="btn btn-primary" style="padding: 10px 24px;">Start</button>
             <button id="reset-btn" class="btn btn-danger" style="padding: 10px 24px;">Reset</button>
         </div>
+        <p id="manual-status" role="status" style="text-align: center;">Connecting to the game…</p>
     </div>
     <script type="module" src="script.js"></script>
 </body>
