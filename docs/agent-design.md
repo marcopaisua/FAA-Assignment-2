@@ -123,8 +123,13 @@ compatibility. The game server's seed controls game randomness.
 
 Compare the current weighted policy with the previous equal-weight policy and the
 supplied random agent under the same protocol. The brief asks for score, waves
-cleared and lives lost over multiple seeds, including spread. The exact number of
-seeds, stopping rule and metric summaries still need to be chosen.
+cleared and lives lost over multiple seeds, including spread. The agreed cap is 100 waves cleared (stop at the beginning of wave 101 for a
+normal wave-1 start). Record score, waves cleared, lives lost, and whether each
+run reached the cap or ended by game over. Report the number of capped runs with
+aggregate results. Seed count and metric summaries still need to be chosen.
+
+The formal cap has not yet been implemented in a professor-server evaluation
+runner. The optional custom UI cap is for interactive testing.
 
 Tune shooting distance and, once made configurable, `c` and `p` on development
 seeds. Include `p = 0` as an equal-weight comparison, and record the no-free-fire rule and tolerance. Select a configuration using only development results, then

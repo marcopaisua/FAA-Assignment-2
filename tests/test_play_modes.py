@@ -179,3 +179,38 @@ class TestPlayModes(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.server.get_agent_state(1), before)
         await self.server.process_action(0, {"action": "set_overlay", "enabled": False})
         self.assertIsNone(self.server.get_state()['overlay'])
+
+    async def test_optional_cap_counts_cleared_waves_from_selected_start_and_preserves_result(self):
+        await self.server.process_action(0, {"action": "set_start_wave", "wave": 5})
+        await self.server.process_action(0, {"action": "set_wave_cap", "cap": 2})
+        await self.server.on_player_connect(1)
+        for _ in range(2):
+            for alien in self.server.game.aliens:
+                alien.active = False
+            await self.server.tick(1 / 30)
+        result = self.server.get_state()
+        self.assertEqual(result['wave'], 7)
+        self.assertEqual(result['waves_cleared'], 2)
+        self.assertTrue(result['cap_reached'])
+        self.assertFalse(result['game_over'])
+        self.assertEqual(result['lives'], 3)
+        self.assertIsNone(self.server.player_id)
+        await self.server.on_player_disconnect(1)
+        self.assertEqual(self.server.game.wave, 7)
+        await self.server.on_reset_sim()
+        self.assertEqual(self.server.game.wave, 5)
+        self.assertFalse(self.server.cap_reached)
+        self.assertEqual(self.server.wave_cap, 2)
+
+    async def test_cap_validation_and_unlimited_default(self):
+        self.assertIsNone(self.server.wave_cap)
+        for invalid in (0, -1, 10000, 1.5, True, '100'):
+            await self.server.process_action(0, {"action": "set_wave_cap", "cap": invalid})
+            self.assertIsNone(self.server.wave_cap)
+        await self.server.process_action(0, {"action": "set_wave_cap", "cap": 100})
+        await self.server.on_player_connect(1)
+        await self.server.process_action(0, {"action": "set_wave_cap", "cap": None})
+        self.assertEqual(self.server.wave_cap, 100)
+        await self.server.on_reset_sim()
+        await self.server.process_action(0, {"action": "set_wave_cap", "cap": None})
+        self.assertIsNone(self.server.wave_cap)

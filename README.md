@@ -73,7 +73,11 @@ Select **Manual** or an automatic agent, then press **Play**.
 - Automatic: launches the shared agent's normal Python entry point in a separate
   process over the standard WebSocket connection. With a server seed, that same
   seed is passed to the agent.
-- Starting wave: enter an integer from 1–99 before starting; Reset returns to that
+- Wave cap: off means unlimited. Enable it and enter how many waves to clear
+  during this run (the suggested testing cap is 100). Reaching it ends the run
+  and preserves its results.
+- Starting wave: off means wave 1. Enable it and enter an integer from 1–99;
+  Reset returns to that
   selected wave. Score and checkpoint start at zero, so this is a testing shortcut,
   not the same difficulty state as naturally reaching that wave.
 - Pause game / Resume game: freeze and continue the current board and run. The
@@ -212,6 +216,16 @@ apply only to the custom server. Its automatic agent runs through the same share
 Python module and WebSocket protocol as a separately launched agent.
 
 ## Evaluation isolation and checks
+
+The agreed formal testing cap is **100 waves cleared**: for a run starting in
+wave 1, stop as wave 101 begins. Report score, waves cleared and lives lost for
+each run and label whether it reached the cap or ended by game over. A capped
+run is not a game-over result; report the number of capped runs alongside any
+aggregate metrics. Manual runs remain unlimited by default.
+
+The custom UI cap is an interactive convenience, not the formal evaluation
+harness. A formal professor-server runner enforcing this cap remains to be built.
+
 
 Use the professor version **without opening the browser** for formal measurements.
 Keep seeds, FPS, agent transport, logging and run budgets consistent across methods.

@@ -5,6 +5,10 @@ const ctx = canvas.getContext('2d');
 const playBtn = document.getElementById('play-btn');
 const agentSelect = document.getElementById('agent-select');
 const waveSelect = document.getElementById('wave-select');
+const waveCap = document.getElementById('wave-cap');
+const startWaveToggle = document.getElementById('start-wave-toggle');
+const waveCapToggle = document.getElementById('wave-cap-toggle');
+let waveControlsInitialised = false;
 const overlayBtn = document.getElementById('overlay-btn');
 const overlayLegend = document.getElementById('overlay-legend');
 let overlayEnabled = false;
@@ -16,6 +20,8 @@ const historyEmpty = document.getElementById('history-empty');
 const heldKeys = new Set();
 const recordedRuns = new Set();
 const history = []; // Page-session only: no local storage or server persistence.
+const historyPageSize = 3;
+let historyPage = 0;
 const TILE_SIZE = 40;
 let width = 11;
 let height = 11;
@@ -46,10 +52,20 @@ function recordRun(outcome) {
         mode: data.agent_name || 'External agent', score: data.score,
         wave: data.wave, outcome, seed: data.run_seed ?? 'Random',
     });
-    historyEmpty.hidden = true;
+    historyPage = 0;
+    renderHistory();
+}
+
+function renderHistory() {
+    historyEmpty.hidden = history.length > 0;
     historyBody.replaceChildren();
     document.getElementById('history-count').textContent = `${history.length} ${history.length === 1 ? 'run' : 'runs'}`;
-    history.forEach((run) => {
+    const pages = Math.ceil(history.length / historyPageSize);
+    document.getElementById('history-pages').hidden = pages <= 1;
+    document.getElementById('history-page').textContent = `${historyPage + 1} / ${pages}`;
+    document.getElementById('history-newer').disabled = historyPage === 0;
+    document.getElementById('history-older').disabled = historyPage >= pages - 1;
+    history.slice(historyPage * historyPageSize, (historyPage + 1) * historyPageSize).forEach((run) => {
         const item = document.createElement('li');
         item.className = 'history-run';
         const heading = document.createElement('div');
@@ -68,6 +84,9 @@ function recordRun(outcome) {
         historyBody.append(item);
     });
 }
+
+document.getElementById('history-newer').onclick = () => { if (historyPage > 0) { historyPage--; renderHistory(); } };
+document.getElementById('history-older').onclick = () => { if ((historyPage + 1) * historyPageSize < history.length) { historyPage++; renderHistory(); } };
 
 function releaseKeyboard() {
     const socket = manualSocket;
@@ -92,12 +111,18 @@ function renderControls() {
     playBtn.dataset.paused = String(owned && !!latestState?.paused);
     playBtn.dataset.mode = agentSelect.value;
     overlayBtn.disabled = !enabled || !connected;
-    waveSelect.disabled = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
+    const waveSettingsLocked = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
+    startWaveToggle.disabled = waveSettingsLocked;
+    waveCapToggle.disabled = waveSettingsLocked;
+    waveSelect.disabled = waveSettingsLocked || !startWaveToggle.checked;
+    waveCap.disabled = waveSettingsLocked || !waveCapToggle.checked;
+    waveSelect.hidden = !startWaveToggle.checked;
+    waveCap.hidden = !waveCapToggle.checked;
     agentSelect.disabled = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
     if (agentSelect.disabled) closeAgentMenu();
     document.getElementById('keyboard-hint').hidden = agentSelect.value !== 'manual';
     resetBtn.disabled = !enabled || !connected || !latestState || pendingAutomatic ||
-        (!busy && !manualSocket && !latestState.game_over && latestState.control_mode === null);
+        (!busy && !manualSocket && !latestState.game_over && !latestState.cap_reached && latestState.control_mode === null);
 }
 
 function closeAgentMenu() {
@@ -147,6 +172,12 @@ client.onSetup = (data) => {
 client.onUpdate = (data) => {
     const previous = latestState;
     latestState = data;
+    if (!waveControlsInitialised && data.ui_controls) {
+        startWaveToggle.checked = (data.start_wave ?? 1) !== 1;
+        waveCapToggle.checked = data.wave_cap != null;
+        waveControlsInitialised = true;
+    }
+    if (document.activeElement !== waveCap && data.wave_cap != null) waveCap.value = String(data.wave_cap);
     if (data.start_wave != null && document.activeElement !== waveSelect) waveSelect.value = String(data.start_wave);
     pendingAutomatic = false;
     const options = JSON.stringify(data.available_agents || []);
@@ -182,7 +213,12 @@ client.onUpdate = (data) => {
         });
         agentSelect.textContent = agents.find((agent) => agent.id === agentSelect.value)?.name || 'No agents';
     }
-    if (data.game_over) {
+    if (data.cap_reached) {
+        recordRun(`Cap reached (${data.waves_cleared} cleared)`);
+        if (!previous?.cap_reached) releaseKeyboard();
+        resultEl.hidden = false;
+        resultEl.textContent = `Cap reached · ${data.waves_cleared} waves cleared · Score: ${data.score} · Lives remaining: ${data.lives}`;
+    } else if (data.game_over) {
         recordRun('Game over');
         if (!previous?.game_over) releaseKeyboard();
         resultEl.hidden = false;
@@ -199,8 +235,8 @@ client.onUpdate = (data) => {
     const status = document.getElementById('status');
     status.textContent = data.game_over ? 'GAME OVER' : data.player_id != null ? 'PLAYING' : 'READY';
     status.className = 'status';
-    status.dataset.state = data.game_over ? 'game-over' : data.player_id != null ? 'playing' : data.control_mode ? 'stopped' : 'ready';
-    status.textContent = data.game_over ? 'Game over' : data.player_id != null ? 'Playing' : data.control_mode ? 'Stopped' : 'Ready';
+    status.dataset.state = data.cap_reached ? 'paused' : data.game_over ? 'game-over' : data.player_id != null ? 'playing' : data.control_mode ? 'stopped' : 'ready';
+    status.textContent = data.cap_reached ? 'Cap reached' : data.game_over ? 'Game over' : data.player_id != null ? 'Playing' : data.control_mode ? 'Stopped' : 'Ready';
     if (data.paused) {
         status.dataset.state = 'paused';
         status.textContent = 'Paused';
@@ -213,6 +249,7 @@ client.onUpdate = (data) => {
         : data.control_error ? data.control_error
         : data.automatic_pending ? 'Starting the selected agent…'
         : data.paused ? 'Game paused. Resume to continue, or Reset to start over.'
+        : data.cap_reached ? 'Wave cap reached. Press Play for a new run.'
         : data.game_over ? 'Press Play to start a new game.'
         : manualSocket ? 'A/D or ←/→ to move · Space to shoot. Click the game to focus.'
         : data.control_mode === 'automatic' && data.player_id != null ? `${data.agent_name} is playing.`
@@ -295,6 +332,39 @@ overlayBtn.onclick = () => {
     overlayLegend.hidden = !overlayEnabled;
     client.sendAction({ action: 'set_overlay', enabled: overlayEnabled });
     if (latestState) draw(latestState);
+};
+
+startWaveToggle.onchange = () => {
+    if (!startWaveToggle.checked) {
+        waveSelect.value = '1';
+        client.sendAction({ action: 'set_start_wave', wave: 1 });
+    } else {
+        const wave = Number(waveSelect.value);
+        client.sendAction({ action: 'set_start_wave', wave: Number.isInteger(wave) && wave >= 1 && wave <= 99 ? wave : 1 });
+    }
+    renderControls();
+};
+
+waveCapToggle.onchange = () => {
+    if (!waveCapToggle.checked) {
+        client.sendAction({ action: 'set_wave_cap', cap: null });
+    } else {
+        const cap = Number(waveCap.value);
+        const selected = Number.isInteger(cap) && cap >= 1 && cap <= 9999 ? cap : 100;
+        waveCap.value = String(selected);
+        client.sendAction({ action: 'set_wave_cap', cap: selected });
+    }
+    renderControls();
+};
+
+waveCap.onchange = () => {
+    const value = waveCap.value.trim();
+    const cap = Number(value);
+    if (!value || !Number.isInteger(cap) || cap < 1 || cap > 9999) {
+        waveCap.value = String(latestState?.wave_cap ?? 100);
+        return;
+    }
+    client.sendAction({ action: 'set_wave_cap', cap });
 };
 
 waveSelect.onchange = () => {

@@ -161,3 +161,46 @@ test('automatic pause locks the selector until Reset and resumes the same run', 
     elements['play-btn'].onclick();
     assert.equal(Client.last.actions.at(-1).action, 'resume_play');
 });
+
+test('optional wave settings show inputs, send values, and lock during play', () => {
+    const { elements, update, Client } = viewer();
+    update({ start_wave: 1, wave_cap: null });
+    const startToggle = elements['start-wave-toggle'];
+    const capToggle = elements['wave-cap-toggle'];
+    const start = elements['wave-select'];
+    const cap = elements['wave-cap'];
+    assert.equal(start.hidden, true);
+    assert.equal(cap.hidden, true);
+    capToggle.checked = true; capToggle.onchange();
+    assert.equal(cap.hidden, false);
+    assert.equal(Client.last.actions.at(-1).cap, 100);
+    cap.value = '25'; cap.onchange();
+    assert.equal(Client.last.actions.at(-1).cap, 25);
+    startToggle.checked = true; startToggle.onchange();
+    assert.equal(start.hidden, false);
+    start.value = '10'; start.onchange();
+    assert.equal(Client.last.actions.at(-1).wave, 10);
+    update({ start_wave: 10, wave_cap: 25, player_id: 1, control_mode: 'automatic' });
+    assert.equal(startToggle.disabled, true);
+    assert.equal(capToggle.disabled, true);
+    update({ start_wave: 10, wave_cap: 25 });
+    capToggle.checked = false; capToggle.onchange();
+    assert.equal(cap.hidden, true);
+    assert.equal(Client.last.actions.at(-1).cap, null);
+    startToggle.checked = false; startToggle.onchange();
+    assert.equal(start.hidden, true);
+    assert.equal(Client.last.actions.at(-1).wave, 1);
+});
+
+
+test('history displays three runs per page and keeps older runs accessible', () => {
+    const { elements, update } = viewer();
+    for (let run = 1; run <= 4; run++) update({ run_id: run, game_over: true, score: run * 100 });
+    const scores = () => elements['history-body'].children.map(item => item.children[0].children[1].textContent);
+    assert.deepEqual(scores(), [400, 300, 200]);
+    assert.equal(elements['history-pages'].hidden, false);
+    elements['history-older'].onclick();
+    assert.deepEqual(scores(), [100]);
+    elements['history-newer'].onclick();
+    assert.deepEqual(scores(), [400, 300, 200]);
+});

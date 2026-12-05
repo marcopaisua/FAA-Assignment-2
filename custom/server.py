@@ -29,6 +29,8 @@ class BrowserGameServer(SpaceInvadersGameServer):
         self.agent_uri = agent_uri
         self.overlay_enabled = False
         self.start_wave = 1
+        self.wave_cap: int | None = None
+        self.cap_reached = False
         self.run_id = 0
         self.control_mode: str | None = None
         self.agent_name: str | None = None
@@ -49,6 +51,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
     async def on_player_connect(self, player_id: int) -> None:
         if self.player_id is None:
             self._reset_start_wave()
+            self.cap_reached = False
             self.run_id += 1
             self.control_mode = "automatic" if self._starting else "external"
             if not self._starting:
@@ -112,6 +115,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
         self.control_mode = None
         self.agent_name = None
         self.control_error = None
+        self.cap_reached = False
         self.paused = False
         self._idle_pending = False
         await super().on_reset_sim()
@@ -122,6 +126,11 @@ class BrowserGameServer(SpaceInvadersGameServer):
             command = action.get("action")
             if command == "set_overlay" and isinstance(action.get("enabled"), bool):
                 self.overlay_enabled = action["enabled"]
+                return
+            if command == "set_wave_cap" and self.player_id is None and not self._starting:
+                cap = action.get("cap")
+                if cap is None or (type(cap) is int and 1 <= cap <= 9999):
+                    self.wave_cap = cap
                 return
             if command == "set_start_wave" and self.player_id is None and not self._starting:
                 wave = action.get("wave")
@@ -171,6 +180,13 @@ class BrowserGameServer(SpaceInvadersGameServer):
             return
         # All active-game physics and action processing use the reference server.
         await super().tick(dt)
+        # A cap is a number of waves cleared during this run, independent of start wave.
+        if not self.game.game_over and self.player_id is not None and self.wave_cap is not None and self.game.wave - self.start_wave >= self.wave_cap:
+            self.cap_reached = True
+            self.paused = False
+            self.state = interface.GameState.LOBBY
+            self._release_process()
+            self.player_id = None
         if self.game.game_over:
             self.paused = False
             self._release_process()
@@ -193,6 +209,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
         return {
             **state,
             "ui_controls": True, "run_id": self.run_id, "paused": self.paused, "start_wave": self.start_wave,
+            "wave_cap": self.wave_cap, "cap_reached": self.cap_reached, "waves_cleared": self.game.wave - self.start_wave,
             "control_mode": self.control_mode, "agent_name": self.agent_name,
             "run_seed": self.game.seed, "automatic_pending": self._starting,
             "control_error": self.control_error, "overlay": overlay,
