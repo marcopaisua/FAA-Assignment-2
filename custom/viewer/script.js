@@ -4,6 +4,10 @@ const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 const playBtn = document.getElementById('play-btn');
 const agentSelect = document.getElementById('agent-select');
+const waveSelect = document.getElementById('wave-select');
+const overlayBtn = document.getElementById('overlay-btn');
+const overlayLegend = document.getElementById('overlay-legend');
+let overlayEnabled = false;
 const resetBtn = document.getElementById('reset-btn');
 const messageEl = document.getElementById('manual-status');
 const resultEl = document.getElementById('result');
@@ -25,8 +29,9 @@ let lastShotAt = -Infinity;
 let agentOptions = '';
 const agentMenu = document.getElementById('agent-options');
 const COLORS = {
-    background: '#181818', grid: '#282828', text: '#F5F5F5',
-    alien: '#ABABAB', diving: '#FF626B', laser: '#65FF9B', player: '#FFD166',
+    grid: '#282828', text: '#F5F5F5',
+    alienPalette: ['#64B5FF', '#65FF9B', '#FFD166'],
+    diving: '#FF626B', laser: '#FF626B', exhaust: '#65FF9B', player: '#FFD166', cockpit: '#64B5FF',
 };
 
 canvas.width = width * TILE_SIZE;
@@ -86,6 +91,8 @@ function renderControls() {
     playBtn.dataset.active = String(owned);
     playBtn.dataset.paused = String(owned && !!latestState?.paused);
     playBtn.dataset.mode = agentSelect.value;
+    overlayBtn.disabled = !enabled || !connected;
+    waveSelect.disabled = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
     agentSelect.disabled = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
     if (agentSelect.disabled) closeAgentMenu();
     document.getElementById('keyboard-hint').hidden = agentSelect.value !== 'manual';
@@ -140,6 +147,7 @@ client.onSetup = (data) => {
 client.onUpdate = (data) => {
     const previous = latestState;
     latestState = data;
+    if (data.start_wave != null && document.activeElement !== waveSelect) waveSelect.value = String(data.start_wave);
     pendingAutomatic = false;
     const options = JSON.stringify(data.available_agents || []);
     if (options !== agentOptions) {
@@ -211,6 +219,12 @@ client.onUpdate = (data) => {
         : data.player_id != null ? 'An external agent is playing. Stop it to choose another mode.'
         : 'Choose an agent, then press Play.';
     if (previous?.paused && !data.paused && manualSocket && data.player_id === manualPlayerId) canvas.focus();
+    const overlay = data.overlay;
+    document.getElementById('overlay-tolerance').textContent = overlay ? `±${overlay.centroid_tolerance} cells` : '';
+    document.getElementById('overlay-distance').textContent = overlay ? `${overlay.shoot_distance} cells` : '';
+    document.getElementById('overlay-state').textContent = overlay
+        ? (overlay.holding ? 'Holding during attack' : 'Tracking centroid')
+        : 'Available while the selected Centroid agent is running.';
     renderControls();
     draw(data);
 };
@@ -274,6 +288,24 @@ playBtn.onclick = () => {
     else playAutomatically();
 };
 
+overlayBtn.onclick = () => {
+    overlayEnabled = !overlayEnabled;
+    overlayBtn.setAttribute('aria-pressed', String(overlayEnabled));
+    overlayBtn.textContent = overlayEnabled ? 'Hide agent overlay' : 'Show agent overlay';
+    overlayLegend.hidden = !overlayEnabled;
+    client.sendAction({ action: 'set_overlay', enabled: overlayEnabled });
+    if (latestState) draw(latestState);
+};
+
+waveSelect.onchange = () => {
+    const wave = Number(waveSelect.value);
+    if (!waveSelect.value || !Number.isInteger(wave) || wave < 1 || wave > 99) {
+        waveSelect.value = String(latestState?.start_wave ?? 1);
+        return;
+    }
+    client.sendAction({ action: 'set_start_wave', wave });
+};
+
 resetBtn.onclick = () => {
     if (latestState?.player_id != null) recordRun('Reset');
     releaseKeyboard();
@@ -320,10 +352,175 @@ setInterval(() => {
     }
 }, 25);
 
+// Decorative vector shapes only. All positions come directly from server state.
+// Flat translucent layers avoid costly blur filters or an extra animation loop.
+// Visual-only hash: mixed colours, stable within a wave, no gameplay RNG calls.
+function alienColor(index, wave) {
+    let value = (index + 1) ^ Math.imul(wave || 1, 0x9e3779b9);
+    value = Math.imul(value ^ (value >>> 16), 0x85ebca6b);
+    value = Math.imul(value ^ (value >>> 13), 0xc2b2ae35);
+    value = (value ^ (value >>> 16)) >>> 0;
+    return COLORS.alienPalette[value % COLORS.alienPalette.length];
+}
+
+function drawAlien(alien, wave) {
+    const x = alien.x * TILE_SIZE + TILE_SIZE / 2;
+    const y = canvas.height - (alien.y + 1) * TILE_SIZE + TILE_SIZE / 2;
+    const color = alien.is_diving ? COLORS.diving : alienColor(alien.index, wave);
+    const shape = alien.index % 3;
+    ctx.save();
+    ctx.translate(x, y);
+    // Two 0.4-cell radii sum to the game's 0.8-cell ship/alien collision threshold.
+    ctx.strokeStyle = alien.is_diving ? COLORS.diving : color;
+    ctx.globalAlpha = 0.3;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, TILE_SIZE * 0.4, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.globalAlpha = alien.is_diving ? 0.16 : 0.07;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+
+    // Three silhouettes: winged scout, crab and small saucer.
+    ctx.beginPath();
+    if (shape === 0) {
+        ctx.moveTo(-14, 7); ctx.lineTo(-11, -3); ctx.lineTo(-5, -9);
+        ctx.lineTo(5, -9); ctx.lineTo(11, -3); ctx.lineTo(14, 7);
+        ctx.lineTo(6, 9); ctx.lineTo(0, 5); ctx.lineTo(-6, 9);
+    } else if (shape === 1) {
+        ctx.moveTo(-13, 7); ctx.lineTo(-13, -2); ctx.lineTo(-7, -9);
+        ctx.lineTo(7, -9); ctx.lineTo(13, -2); ctx.lineTo(13, 7);
+        ctx.lineTo(7, 9); ctx.lineTo(-7, 9);
+    } else {
+        ctx.ellipse(0, 0, 14, 10, 0, 0, Math.PI * 2);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Antennae and feet make the silhouette readable at the actual game size.
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-7, -7); ctx.lineTo(-10, -12);
+    ctx.moveTo(7, -7); ctx.lineTo(10, -12);
+    ctx.moveTo(-8, 7); ctx.lineTo(-10, 12);
+    ctx.moveTo(8, 7); ctx.lineTo(10, 12);
+    ctx.stroke();
+
+    ctx.fillStyle = '#10212B';
+    ctx.fillRect(-9, -3, 18, 6);
+    ctx.fillStyle = COLORS.text;
+    ctx.fillRect(-6, -2, 3, 3);
+    ctx.fillRect(3, -2, 3, 3);
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(-4, -7, 8, 1.5);
+    ctx.globalAlpha = 1;
+
+    if (alien.is_diving) {
+        ctx.strokeStyle = COLORS.diving;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.moveTo(-4, 15); ctx.lineTo(0, 18); ctx.lineTo(4, 15);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawPlayer(state) {
+    const x = state.player_x * TILE_SIZE + TILE_SIZE / 2;
+    const y = canvas.height - (state.player_y + 1) * TILE_SIZE + TILE_SIZE / 2;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = COLORS.cockpit;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, TILE_SIZE * 0.4, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Compact blue exhaust, with a bright mint core.
+    ctx.fillStyle = COLORS.cockpit;
+    ctx.globalAlpha = 0.25;
+    ctx.beginPath();
+    ctx.moveTo(-5, 10); ctx.lineTo(0, 19); ctx.lineTo(5, 10);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = COLORS.exhaust;
+    ctx.beginPath();
+    ctx.moveTo(-2, 11); ctx.lineTo(0, 17); ctx.lineTo(2, 11);
+    ctx.fill();
+
+    // Swept wings and a pointed gold fuselage.
+    ctx.fillStyle = COLORS.player;
+    ctx.beginPath();
+    ctx.moveTo(0, -16); ctx.lineTo(15, 11); ctx.lineTo(6, 8);
+    ctx.lineTo(4, 12); ctx.lineTo(-4, 12); ctx.lineTo(-6, 8);
+    ctx.lineTo(-15, 11); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#AE7C2C';
+    ctx.beginPath();
+    ctx.moveTo(0, -12); ctx.lineTo(0, 10); ctx.lineTo(-4, 7);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = COLORS.cockpit;
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 3, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = COLORS.text;
+    ctx.globalAlpha = 0.8;
+    ctx.fillRect(-1, -6, 1.5, 3);
+    ctx.restore();
+}
+
+function drawLaser(laser) {
+    const x = laser.x * TILE_SIZE + TILE_SIZE / 2;
+    const y = canvas.height - (laser.y + 1) * TILE_SIZE;
+    // Keep the visible leading tip at the true collision position. The tail
+    // reaches towards the launch column without extending below the ship nose.
+    const originY = canvas.height - TILE_SIZE / 2 - 16;
+    const tailY = Math.min(originY, y + 28);
+    ctx.save();
+    ctx.strokeStyle = COLORS.laser;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.15;
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, tailY); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, tailY); ctx.stroke();
+    ctx.strokeStyle = COLORS.text;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, tailY); ctx.stroke();
+    ctx.restore();
+}
+
+function drawAgentOverlay(state) {
+    const overlay = state.overlay;
+    if (!overlayEnabled || !overlay) return;
+    const playerX = state.player_x * TILE_SIZE + TILE_SIZE / 2;
+    const playerY = canvas.height - (state.player_y + 1) * TILE_SIZE + TILE_SIZE / 2;
+    ctx.save();
+    ctx.strokeStyle = '#65FF9B';
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.arc(playerX, playerY, overlay.shoot_distance * TILE_SIZE, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    if (overlay.centroid_x != null) {
+        const x = overlay.centroid_x * TILE_SIZE + TILE_SIZE / 2;
+        ctx.fillStyle = '#64B5FF'; ctx.globalAlpha = 0.22;
+        ctx.fillRect(x - overlay.centroid_tolerance * TILE_SIZE, playerY - 12, 2 * overlay.centroid_tolerance * TILE_SIZE, 24);
+        ctx.fillStyle = COLORS.player; ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(x, playerY, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+}
+
 function draw(state) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Draw grid background dots (sleek arcade matrix style)
     ctx.fillStyle = COLORS.grid;
     for (let x = 0; x < width; x++) {
         for (let y = 0; y < height; y++) {
@@ -332,76 +529,20 @@ function draw(state) {
             ctx.fill();
         }
     }
-
-    // Draw lasers (yellow glowing vertical lines)
-    if (state.lasers) {
-        state.lasers.forEach(laser => {
-            ctx.fillStyle = COLORS.laser;
-            ctx.fillRect(
-                laser.x * TILE_SIZE + TILE_SIZE / 2 - 2, 
-                canvas.height - (laser.y + 1) * TILE_SIZE, 
-                4, 
-                15
-            );
-        });
+    for (const laser of state.lasers || []) drawLaser(laser);
+    for (const alien of state.aliens || []) {
+        if (alien.active) drawAlien(alien, state.wave);
     }
+    drawAgentOverlay(state);
+    drawPlayer(state);
 
-    // Draw Aliens (normal = red, diving = orange)
-    if (state.aliens) {
-        state.aliens.forEach(alien => {
-            if (!alien.active) return;
-            
-            const ax = alien.x * TILE_SIZE + TILE_SIZE / 2;
-            const ay = canvas.height - (alien.y + 1) * TILE_SIZE + TILE_SIZE / 2;
-            
-            // Outer warning ring for diving alien
-            if (alien.is_diving) {
-                ctx.strokeStyle = COLORS.diving;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.arc(ax, ay, TILE_SIZE / 2 - 2, 0, Math.PI * 2);
-                ctx.stroke();
-            }
-
-            // Solid invader body
-            ctx.fillStyle = alien.is_diving ? COLORS.diving : COLORS.alien;
-            ctx.beginPath();
-            ctx.arc(ax, ay, TILE_SIZE / 2 - 6, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Tiny eyes for fun invader detail
-            ctx.fillStyle = COLORS.text;
-            ctx.fillRect(ax - 5, ay - 3, 2, 2);
-            ctx.fillRect(ax + 3, ay - 3, 2, 2);
-        });
-    }
-
-    // Draw Player Spaceship (North-pointing Green Triangle)
-    ctx.fillStyle = COLORS.player;
-    ctx.beginPath();
-    const px = state.player_x * TILE_SIZE + TILE_SIZE / 2;
-    const py = canvas.height - (state.player_y + 1) * TILE_SIZE + TILE_SIZE / 2;
-    ctx.moveTo(px, py - 14);
-    ctx.lineTo(px - 14, py + 14);
-    ctx.lineTo(px + 14, py + 14);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle thruster glow
-    ctx.fillStyle = COLORS.diving;
-    ctx.fillRect(px - 4, py + 14, 8, 4);
-
-    // Draw Game Over Screen
     if (state.game_over) {
         ctx.fillStyle = 'rgba(8, 8, 8, 0.88)';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        
         ctx.fillStyle = COLORS.text;
         ctx.font = '600 22px "Source Sans 3"';
         ctx.textAlign = 'center';
-        ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 40);
-        
-        ctx.fillStyle = COLORS.text;
+        ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 40);
         ctx.font = '400 18px "Source Sans 3"';
         ctx.fillText(`Final Score: ${state.score}`, canvas.width / 2, canvas.height / 2 + 10);
         ctx.fillText(`Max Score: ${state.high_score}`, canvas.width / 2, canvas.height / 2 + 50);

@@ -31,7 +31,6 @@ h1 > span { color: var(--gold); }
 #wave { color: var(--blue); }
 #game-canvas { display: block; width: 100%; height: auto; margin: 0; padding: 12px; border: 0; border-radius: 18px; background: var(--panel); }
 #game-canvas:focus { outline: none; }
-#game-canvas:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 #control-panel { grid-column: 1; grid-row: 1; width: 180px; justify-self: end; margin-top: 30px; }
 h2 { font-size: var(--font-sm); font-weight: 600; margin: 0; letter-spacing: -.015em; }
 #controls-title { margin: 0 0 12px 2px; color: var(--gold); }
@@ -102,5 +101,18 @@ kbd { font: inherit; min-width: 24px; background: var(--panel); color: var(--gol
 
 .status[data-state='paused'] { color: var(--gold); }
 #play-btn[data-paused='true'] { background: var(--blue); color: var(--background); }
+#play-btn[data-paused='true']:hover:not(:disabled) { background: var(--blue); color: var(--background); filter: brightness(1.08); }
 
 .version-label { margin: 4px 0 0; font-size: var(--font-xs); color: var(--blue); letter-spacing: .12em; }
+
+#wave-select { width: 100%; min-height: 40px; padding: 8px 12px; color: var(--text); background: var(--panel); border: 0; border-radius: 10px; font: inherit; font-size: var(--font-xs); }
+#wave-select:disabled { color: #777; }
+#wave-select:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+.overlay-legend { background: var(--panel); border-radius: 10px; padding: 12px; margin-top: 10px; color: var(--muted); font-size: var(--font-xs); }
+.overlay-legend div { display: flex; align-items: center; gap: 7px; margin: 6px 0; }
+.overlay-legend p { margin: 8px 0 0; color: var(--gold); }
+.legend-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); }
+.legend-band { width: 12px; height: 9px; background: #64b5ff55; }
+.legend-ring { width: 12px; height: 12px; border: 1.5px solid var(--green); border-radius: 50%; }
+#overlay-btn[aria-pressed='true'] { color: var(--blue); background: var(--raised); }

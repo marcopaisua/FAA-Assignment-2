@@ -25,7 +25,16 @@
                     </div>
                     <button id="play-btn" disabled>Play</button>
                 </div>
+                <label class="control-label" for="wave-select">Starting wave</label>
+                <input id="wave-select" type="number" min="1" max="99" step="1" value="1" inputmode="numeric" aria-label="Starting wave" disabled>
+                <button id="overlay-btn" class="quiet-button" type="button" aria-pressed="false">Show agent overlay</button>
                 <button id="reset-btn" class="quiet-button" disabled>Reset</button>
+            </div>
+            <div id="overlay-legend" class="overlay-legend" hidden>
+                <div><span class="legend-dot"></span> Weighted centroid</div>
+                <div><span class="legend-band"></span> Movement tolerance <span id="overlay-tolerance"></span></div>
+                <div><span class="legend-ring"></span> Shooting distance <span id="overlay-distance"></span></div>
+                <p id="overlay-state">Select Centroid agent and start a run.</p>
             </div>
             <p id="manual-status" role="status">Connecting to the game…</p>
             <div id="keyboard-hint" class="keyboard-hint" aria-label="Keyboard controls">

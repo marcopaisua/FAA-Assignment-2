@@ -146,3 +146,36 @@ class TestPlayModes(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.server.agent_process)
         self.assertEqual(self.server.state, interface.GameState.LOBBY)
         self.assertIsNotNone(self.server.control_error)
+
+    async def test_start_wave_is_applied_and_preserved_on_reset(self):
+        await self.server.process_action(0, {"action": "set_start_wave", "wave": 5})
+        self.assertEqual(self.server.game.wave, 5)
+        self.assertEqual(len(self.server.game.aliens), 15)
+        self.assertEqual(self.server.game.score, 0)
+        await self.server.on_player_connect(1)
+        self.assertEqual(self.server.game.wave, 5)
+        await self.server.process_action(0, {"action": "set_start_wave", "wave": 2})
+        self.assertEqual(self.server.start_wave, 5)
+        await self.server.on_reset_sim()
+        self.assertEqual(self.server.game.wave, 5)
+        self.assertEqual(self.server.game.score, 0)
+
+    async def test_invalid_start_wave_does_not_change_selection(self):
+        for wave in (0, 100, -1, True, 2.5, '4'):
+            await self.server.process_action(0, {"action": "set_start_wave", "wave": wave})
+            self.assertEqual(self.server.start_wave, 1)
+
+    async def test_overlay_is_opt_in_and_does_not_change_agent_observation(self):
+        from agents.centroid_agent import weighted_centroid, DEFAULT_SHOOT_DISTANCE, DEFAULT_CENTROID_TOLERANCE
+        await self.server.process_action(0, {"action": "play_automatic", "agent": "centroid"})
+        await self.server.on_player_connect(1)
+        before = self.server.get_agent_state(1)
+        self.assertIsNone(self.server.get_state()['overlay'])
+        await self.server.process_action(0, {"action": "set_overlay", "enabled": True})
+        displayed = self.server.get_state()['overlay']
+        self.assertEqual(displayed['centroid_x'], weighted_centroid(before['aliens'], before['player_y']))
+        self.assertEqual(displayed['shoot_distance'], DEFAULT_SHOOT_DISTANCE)
+        self.assertEqual(displayed['centroid_tolerance'], DEFAULT_CENTROID_TOLERANCE)
+        self.assertEqual(self.server.get_agent_state(1), before)
+        await self.server.process_action(0, {"action": "set_overlay", "enabled": False})
+        self.assertIsNone(self.server.get_state()['overlay'])

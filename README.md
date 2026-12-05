@@ -3,7 +3,8 @@
 Universidade de Aveiro · Fundamentos de Aprendizagem Automática · 2026/2027
 
 Build and evaluate an agent for the professor's Space Invaders game.
-The agent method and formal evaluation protocol are still to be decided.
+The first scripted agent tracks the wave centroid and shoots nearby divers.
+The formal evaluation protocol is still to be decided.
 
 ## Repository structure
 
@@ -61,6 +62,10 @@ Stop the current server with Ctrl+C before switching and refresh the browser.
 python -m custom.server --host 127.0.0.1 --seed 42
 ```
 
+On macOS, the custom server prevents idle system sleep while it runs; the screen
+can still lock or turn off. Stopping the server releases that request. Closing a
+laptop lid or manually putting the Mac to sleep can still suspend the game.
+
 The browser title includes Custom, and the page has a CUSTOM label.
 Select **Manual** or an automatic agent, then press **Play**.
 
@@ -68,9 +73,22 @@ Select **Manual** or an automatic agent, then press **Play**.
 - Automatic: launches the shared agent's normal Python entry point in a separate
   process over the standard WebSocket connection. With a server seed, that same
   seed is passed to the agent.
+- Starting wave: enter an integer from 1–99 before starting; Reset returns to that
+  selected wave. Score and checkpoint start at zero, so this is a testing shortcut,
+  not the same difficulty state as naturally reaching that wave.
 - Pause game / Resume game: freeze and continue the current board and run. The
   selector stays locked; only Resume and Reset are enabled while paused.
 - Reset: record the run in session history and restore the initial board.
+
+The missile tip is drawn at the actual projectile position, with a tail towards the launch point.
+Ship and alien rings each show a 0.4-cell radius: their overlap illustrates the
+0.8-cell ship/alien collision threshold. Only diving aliens can hit the ship.
+Laser/alien collisions use a separate 0.8-cell distance from the missile tip to
+the alien centre, so the alien ring alone does not represent that hit threshold.
+Use **Show agent overlay** to inspect the running Centroid agent’s weighted target,
+movement tolerance and shooting-distance circle. The overlay is available for the
+custom-launched Centroid agent with its default parameters; it is a visual debugging
+aid and is disabled by default.
 
 History is kept in page memory only. Closing or refreshing the page clears it.
 Fonts are served locally; their licence is in `custom/viewer/source-sans-3-license.txt`.
@@ -95,6 +113,84 @@ The same shared agent can connect to either server. For the supplied terminal
 keyboard controls, use `python -m agents.manual_agent` instead.
 If targeting a non-default server address, use the agent's `--uri` option where
 supported, for example `python -m agents.dummy_agent --uri ws://localhost:8765/ws`.
+
+## Centroid and proximity agent
+
+For the full policy, weighting graph, decision history and evaluation plans, see
+[Agent design and decisions](docs/agent-design.md).
+
+Select **Centroid agent** in the custom UI and press Play, or run the same shared
+agent against either server from the repository root:
+
+```bash
+python -m agents.centroid_agent --uri ws://localhost:8765/ws
+```
+
+The action priorities are:
+
+1. **Any active attacker:** hold position. Shoot only if a diving alien is within
+   **2 grid cells** and shooting is available; otherwise idle. This also applies
+   while an attacker is still far away or the gun is cooling down. Proximity is
+   straight-line distance; horizontal alignment is deliberately not checked.
+2. **No attacker:** move towards the height-weighted horizontal centroid of all
+   active aliens. Each weight is `1 / (height above player + 2)`; the offset
+   prevents extreme weights near the ship. Idle within **0.5 cells** of that
+   centroid, or if movement is unavailable. The agent does not shoot freely.
+
+There is no dodging, prediction, learning or random action selection. The defaults
+are initial choices, not tuned values. Both thresholds can be configured:
+
+```bash
+python -m agents.centroid_agent --shoot-distance 2 --centroid-tolerance 0.5
+```
+
+The 0.5-cell tolerance covers the midpoint between adjacent positions, reducing
+back-and-forth movement. A moving centroid can still cross cell boundaries. The agent accepts `--seed`
+for launcher compatibility but does not use randomness; the server seed still
+controls the game. The custom selector uses the defaults above.
+
+## Game difficulty and wave progression
+
+The professor's rules in `professor/server/logic.py` determine difficulty from
+wave **W** and current score **S**. Newly spawned diving aliens use:
+
+```text
+dive speed      = min(14, 8 + 0.01*S + 0.5*(W - 1))
+dive interval   = max(1, 3 - 0.005*S - 0.2*(W - 1)) seconds
+max divers      = min(3, 1 + floor((W - 1)/2))
+formation       = 10 aliens in waves 1–2; 15 from wave 3 onwards
+```
+
+The dive speed is fixed when an alien starts its dive. The current difficulty
+scale also controls formation movement. An alien hit by a laser is worth 10
+points; clearing a wave adds 100 and sets a score checkpoint. A diver reaching
+the bottom costs 10 points, without taking the score below the checkpoint; a
+collision with the player costs a life and returns the score to the checkpoint.
+
+| Setting | Limit | When it is reached |
+|---|---:|---|
+| Formation size | 15 aliens | Wave 3 onward |
+| Simultaneous divers allowed | 3 | Wave 5 onward |
+| Dive interval | 1 second minimum | When `0.005*S + 0.2*(W - 1) >= 2` |
+| Dive speed | 14 units/second maximum | When `0.01*S + 0.5*(W - 1) >= 6` |
+
+In a normal run starting at wave 1, all configured difficulty limits have been
+reached by **wave 5**: each cleared wave increases the checkpoint by at least the
+100-point wave bonus, so the score on entering wave 5 is at least 400. With no
+miss penalties, the interval can reach its minimum during wave 3 and speed its
+maximum during wave 4. Penalties and score changes mean those earlier milestones
+are not unconditional. Once the caps are reached, the corresponding settings do
+not continue increasing; individual enemy movements and dive choices still vary.
+
+The configured diver count is an **upper bound**, not proof that dives overlap.
+A diver may finish or be shot before the next dive begins; whether simultaneous
+dives actually occur under current timing has not been verified.
+
+The custom starting-wave shortcut sets the selected wave but starts score and
+checkpoint at zero. Thus starting directly at wave 5 does not reproduce the
+score-dependent difficulty of naturally reaching it. At zero score, the interval
+is guaranteed to reach its minimum by wave 11 and speed its maximum by wave 13.
+This shortcut is for debugging, not a substitute for a normal evaluation run.
 
 ## Why the versions behave differently
 
@@ -152,7 +248,7 @@ python -m unittest discover -s tests -v
 ## Work to complete
 
 - Define the problem, observations and objective.
-- Implement a simple scripted baseline alongside the supplied random baseline.
+- Evaluate the centroid/proximity scripted baseline alongside the supplied random baseline.
 - Choose and justify the main agent, its features and parameters.
 - Define separate tuning and evaluation seeds, a fixed run budget and stopping rule.
 - Compare score, waves cleared and lives lost over multiple seeds; report mean

@@ -2,17 +2,23 @@
 import asyncio
 import contextlib
 import logging
+import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 from aigf import interface
+from agents.centroid_agent import weighted_centroid, DEFAULT_SHOOT_DISTANCE, DEFAULT_CENTROID_TOLERANCE
 from professor.server.server import DEFAULT_FPS, SpaceInvadersGameServer, parse_args
 
 VIEWER_DIR = Path(__file__).resolve().parent / "viewer"
 
 # Explicit modules only: never execute a command supplied by the browser.
-AUTOMATIC_AGENTS = {"random": ("Random agent", "agents.dummy_agent")}
+AUTOMATIC_AGENTS = {
+    "random": ("Random agent", "agents.dummy_agent"),
+    "centroid": ("Centroid agent", "agents.centroid_agent"),
+}
 
 
 class BrowserGameServer(SpaceInvadersGameServer):
@@ -21,6 +27,8 @@ class BrowserGameServer(SpaceInvadersGameServer):
         super().__init__(seed=seed, fps=fps)
         self.static_dirs = [str(VIEWER_DIR)]
         self.agent_uri = agent_uri
+        self.overlay_enabled = False
+        self.start_wave = 1
         self.run_id = 0
         self.control_mode: str | None = None
         self.agent_name: str | None = None
@@ -33,9 +41,14 @@ class BrowserGameServer(SpaceInvadersGameServer):
         self._idle_pending = False
         self._cleanup_tasks: set[asyncio.Task] = set()
 
+    def _reset_start_wave(self) -> None:
+        self.game.reset_game()
+        self.game.wave = self.start_wave
+        self.game._init_aliens()
+
     async def on_player_connect(self, player_id: int) -> None:
         if self.player_id is None:
-            self.game.reset_game()
+            self._reset_start_wave()
             self.run_id += 1
             self.control_mode = "automatic" if self._starting else "external"
             if not self._starting:
@@ -102,10 +115,20 @@ class BrowserGameServer(SpaceInvadersGameServer):
         self.paused = False
         self._idle_pending = False
         await super().on_reset_sim()
+        self._reset_start_wave()
 
     async def process_action(self, player_id: int, action: dict[str, Any]) -> None:
         if player_id == 0:
             command = action.get("action")
+            if command == "set_overlay" and isinstance(action.get("enabled"), bool):
+                self.overlay_enabled = action["enabled"]
+                return
+            if command == "set_start_wave" and self.player_id is None and not self._starting:
+                wave = action.get("wave")
+                if type(wave) is int and 1 <= wave <= 99:
+                    self.start_wave = wave
+                    self._reset_start_wave()
+                return
             if command == "play_automatic" and self.player_id is None and not self._starting:
                 selected = action.get("agent")
                 if selected not in AUTOMATIC_AGENTS:
@@ -158,12 +181,21 @@ class BrowserGameServer(SpaceInvadersGameServer):
         return super().get_state()
 
     def get_state(self) -> dict[str, Any]:
+        state = super().get_state()
+        overlay = None
+        if self.overlay_enabled and self.control_mode == "automatic" and self.agent_name == "Centroid agent" and self.player_id is not None:
+            overlay = {
+                "centroid_x": weighted_centroid(state["aliens"], state["player_y"]),
+                "centroid_tolerance": DEFAULT_CENTROID_TOLERANCE,
+                "shoot_distance": DEFAULT_SHOOT_DISTANCE,
+                "holding": any(alien.get("is_diving") for alien in state["aliens"]),
+            }
         return {
-            **super().get_state(),
-            "ui_controls": True, "run_id": self.run_id, "paused": self.paused,
+            **state,
+            "ui_controls": True, "run_id": self.run_id, "paused": self.paused, "start_wave": self.start_wave,
             "control_mode": self.control_mode, "agent_name": self.agent_name,
             "run_seed": self.game.seed, "automatic_pending": self._starting,
-            "control_error": self.control_error,
+            "control_error": self.control_error, "overlay": overlay,
             "available_agents": [{"id": key, "name": name} for key, (name, _) in AUTOMATIC_AGENTS.items()],
         }
 
@@ -190,10 +222,26 @@ def main() -> None:
             await serve_game_instance(game, args.host, args.port)
         finally:
             await game.shutdown()
+    # Keep macOS from entering idle system sleep while this server is running.
+    # The display may still sleep or lock. The assertion ends with this process.
+    keep_awake = None
+    if sys.platform == "darwin":
+        try:
+            keep_awake = subprocess.Popen(
+                ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            logging.info("Preventing idle system sleep while the custom server runs.")
+        except OSError as exc:
+            logging.warning("Could not prevent idle sleep: %s", exc)
     try:
         asyncio.run(serve())
     except KeyboardInterrupt:
         logging.info("Browser play server stopped.")
+    finally:
+        if keep_awake is not None:
+            keep_awake.terminate()
+            keep_awake.wait()
 
 
 if __name__ == "__main__":
