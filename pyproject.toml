@@ -39,17 +39,17 @@ exclude = [
     "**/__pycache__",
     ".git",
     "venv",
-    "agents"
+    ".venv",
+    "professor"
 ]
 
 venvPath = "."
-venv = "venv"
-extraPaths = ["src"]
+venv = ".venv"
 
 [tool.ruff]
 line-length = 120
 exclude = [
     "venv",
     ".venv",
-    "agents"
+    "professor"
 ]

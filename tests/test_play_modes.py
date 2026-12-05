@@ -134,3 +134,15 @@ class TestPlayModes(unittest.IsolatedAsyncioTestCase):
         await self.server.tick(1 / 30)
         self.assertEqual(self.server.state, interface.GameState.LOBBY)
         self.assertIsNotNone(self.server.control_error)
+
+    async def test_agent_exit_while_paused_clears_pause_and_releases_owner(self):
+        await self.start_auto()
+        await self.server.process_action(0, {"action": "pause_play", "run_id": 1})
+        self.process.terminate()
+        await self.server._process_task
+        await self.server.tick(1 / 30)
+        self.assertFalse(self.server.paused)
+        self.assertIsNone(self.server.player_id)
+        self.assertIsNone(self.server.agent_process)
+        self.assertEqual(self.server.state, interface.GameState.LOBBY)
+        self.assertIsNotNone(self.server.control_error)

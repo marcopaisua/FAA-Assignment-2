@@ -87,6 +87,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
         if self.agent_process is process:
             self._release_process()
             self.player_id = None
+            self.paused = False
             self.control_error = message
             # Let the framework broadcast the failure on its next normal tick.
             self._idle_pending = True
