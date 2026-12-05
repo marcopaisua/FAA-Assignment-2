@@ -115,6 +115,11 @@ compatibility. The game server's seed controls game randomness.
   before the weighted formula was added. The exact run settings and raw logs were
   not recorded here, and the run was interrupted when the Mac locked. Treat this as
   an encouraging observation, not a verified benchmark or evidence for weighting.
+- **Later manual observation:** the user reported that the agent reached wave 101
+  without losing a life, then stopped the run with Reset. The run did not end in
+  game over. Its exact settings and raw logs are not recorded, so this is an
+  informal observation rather than a reproducible benchmark or confirmed automatic
+  cap result.
 - **Early smoke checks:** earlier fixed-step checks used different versions of the
   policy and a small set of seeds. They were debugging checks, not comparable final
   results. No formal evaluation of the current weighted policy is recorded.
