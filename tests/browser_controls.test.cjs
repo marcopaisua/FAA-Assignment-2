@@ -204,3 +204,18 @@ test('history displays three runs per page and keeps older runs accessible', () 
     elements['history-newer'].onclick();
     assert.deepEqual(scores(), [400, 300, 200]);
 });
+
+
+test('overlay message and legend follow the selected agent', () => {
+    const { elements, update } = viewer();
+    update({ available_agents: [{ id: 'random', name: 'Random agent' }, { id: 'centroid', name: 'Centroid agent' }] });
+    assert.equal(elements['overlay-details'].hidden, true);
+    assert.equal(elements['overlay-state'].textContent, 'No overlay is available for Manual play.');
+    elements['agent-options'].children[1].onclick({ detail: 1 });
+    assert.equal(elements['overlay-state'].textContent, 'No overlay is available for Random agent.');
+    elements['agent-options'].children[2].onclick({ detail: 1 });
+    assert.equal(elements['overlay-details'].hidden, false);
+    assert.equal(elements['overlay-state'].textContent, 'Start Centroid agent to see its overlay.');
+    update({ player_id: 1, control_mode: 'automatic', agent_name: 'Centroid agent', overlay: { holding: true, centroid_tolerance: 0.5, shoot_distance: 2 } });
+    assert.equal(elements['overlay-state'].textContent, 'Holding during attack');
+});

@@ -114,7 +114,7 @@ kbd { font: inherit; min-width: 24px; background: var(--panel); color: var(--gol
 #wave-select:focus-visible, #wave-cap:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
 .overlay-legend { background: var(--panel); border-radius: 10px; padding: 12px; margin-top: 10px; color: var(--muted); font-size: var(--font-xs); }
-.overlay-legend div { display: flex; align-items: center; gap: 7px; margin: 6px 0; }
+.overlay-legend #overlay-details > div { display: flex; align-items: center; gap: 7px; margin: 6px 0; }
 .overlay-legend p { margin: 8px 0 0; color: var(--gold); }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); }
 .legend-band { width: 12px; height: 9px; background: #64b5ff55; }

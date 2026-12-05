@@ -111,6 +111,15 @@ function renderControls() {
     playBtn.dataset.paused = String(owned && !!latestState?.paused);
     playBtn.dataset.mode = agentSelect.value;
     overlayBtn.disabled = !enabled || !connected;
+    const activeName = busy ? latestState.agent_name : agentSelect.textContent;
+    const supportsOverlay = busy ? latestState.control_mode === 'automatic' && activeName === 'Centroid agent' : agentSelect.value === 'centroid';
+    const overlay = latestState?.overlay;
+    document.getElementById('overlay-details').hidden = !supportsOverlay;
+    document.getElementById('overlay-state').textContent = overlay
+        ? (overlay.holding ? 'Holding during attack' : 'Tracking centroid')
+        : supportsOverlay ? 'Start Centroid agent to see its overlay.'
+        : activeName === 'Manual' ? 'No overlay is available for Manual play.'
+        : `No overlay is available for ${activeName || 'this agent'}.`;
     const waveSettingsLocked = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
     startWaveToggle.disabled = waveSettingsLocked;
     waveCapToggle.disabled = waveSettingsLocked;
@@ -259,9 +268,6 @@ client.onUpdate = (data) => {
     const overlay = data.overlay;
     document.getElementById('overlay-tolerance').textContent = overlay ? `±${overlay.centroid_tolerance} cells` : '';
     document.getElementById('overlay-distance').textContent = overlay ? `${overlay.shoot_distance} cells` : '';
-    document.getElementById('overlay-state').textContent = overlay
-        ? (overlay.holding ? 'Holding during attack' : 'Tracking centroid')
-        : 'Available while the selected Centroid agent is running.';
     renderControls();
     draw(data);
 };
