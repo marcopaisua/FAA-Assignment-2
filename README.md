@@ -3,31 +3,35 @@
 Universidade de Aveiro · Fundamentos de Aprendizagem Automática · 2026/2027
 
 Build and evaluate an agent for the professor's Space Invaders game.
-The agent method and evaluation protocol are still to be decided.
+The agent method and formal evaluation protocol are still to be decided.
 
 ## Repository structure
 
 ```text
 .
-├── Assignment Brief.pdf # Assignment brief
-├── README.md            # Group project documentation
-├── .gitignore           # Shared ignore rules
-├── .editorconfig        # Shared text formatting defaults
-└── template/            # Professor's game template
-    ├── agents/          # Base, random and manual agents
-    ├── server/          # Game logic, server and browser viewer
-    ├── tests/           # Supplied unit tests
-    ├── pyproject.toml   # Template dependencies and packaging
-    ├── README.md        # Original instructions and architecture prompts
-    └── LICENSE          # Original MIT licence
+├── Assignment Brief.pdf
+├── agents/          # One shared copy of all agent code
+├── professor/       # Original game server, original UI and reference files
+│   ├── server/      # Original game logic, server and viewer
+│   ├── tests/       # Original professor tests
+│   ├── assets/      # Original README logo
+│   ├── README.md    # Unchanged professor instructions
+│   ├── RUNNING.md   # Run instructions for our folder layout
+│   ├── LICENSE
+│   └── pyproject.toml  # Unchanged reference packaging file
+├── custom/          # Our browser controls and redesigned UI
+│   ├── server.py
+│   └── viewer/
+├── tests/           # Browser lifecycle, integrity and equivalence checks
+├── pyproject.toml   # Install both versions and the shared agents together
+├── .gitignore
+└── .editorconfig
 ```
 
-The template comes from [detiuaveiro/ai-space-invader-template](https://github.com/detiuaveiro/ai-space-invader-template).
-The unused documentation workflow, template ignore file and decorative logo have
-been removed. Game rules are unchanged. The viewer also supports browser keyboard controls.
-Keep game rules unchanged so results remain comparable. Document any necessary fixes.
-Future agent code belongs in `template/agents/`, as required by the brief.
-Add evaluation scripts, results and figures when those parts are implemented.
+The reference comes from [detiuaveiro/ai-space-invader-template](https://github.com/detiuaveiro/ai-space-invader-template),
+commit `a3cf53e6f90e857213c857cd2434b7a84a0445c7`. The reference manifest maps
+original files to their new locations. Unused documentation-publishing workflow
+and original ignore rules remain omitted; shared root ignore rules apply.
 
 ## Setup
 
@@ -36,56 +40,102 @@ Requires Python 3.10 or newer. From the repository root:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ./template
+python -m pip install -e .
 ```
 
-Dependencies are declared in `template/pyproject.toml`. Installation and runtime
-compatibility still need to be checked on the group's chosen environment.
-Once verified, record the Python version and pin the resolved dependencies for
-reproducible experiments.
+If the old layout was already installed with `pip install -e ./template`, run
+`python -m pip install -e .` once in the existing environment to update the paths.
+Install from the root, rather than from the reference packaging file in `professor/`.
+Dependencies are declared in the root `pyproject.toml`; pin the verified environment
+before formal experiments.
 
-## Run the supplied game
+## Choose a version
 
-With the virtual environment active, start the server from `template/`:
+Run these commands from the repository root, with the virtual environment active.
+Run one version at a time: both use <http://localhost:8765/> by default.
+Stop the current server with Ctrl+C before switching and refresh the browser.
+
+### Custom version
 
 ```bash
-cd template
-python -m server.server --host 127.0.0.1 --seed 42
+python -m custom.server --host 127.0.0.1 --seed 42
 ```
 
-Open <http://localhost:8765/> and click **Play manually**. Use **A/D** or the
-**left/right arrows** to move and **Space** to shoot. Hold a key to repeat.
-Click the game canvas to restore keyboard focus if needed. Keyboard input clears
-when the game loses focus. After Reset, click Start to resume.
+The browser title includes Custom, and the page has a CUSTOM label.
+Select **Manual** or an automatic agent, then press **Play**.
 
-Only one agent controls the player at a time. Stop any Python agent before
-choosing manual play. Click **Stop playing** to release control; this resets the
-current run, as disconnecting the terminal agent does.
+- Manual: A/D or left/right arrows to move, Space to shoot. Hold a key to repeat.
+- Automatic: launches the shared agent's normal Python entry point in a separate
+  process over the standard WebSocket connection. With a server seed, that same
+  seed is passed to the agent.
+- Pause game / Resume game: freeze and continue the current board and run. The
+  selector stays locked; only Resume and Reset are enabled while paused.
+- Reset: record the run in session history and restore the initial board.
 
-To watch the random agent instead, stay in spectator mode and run the following
-in a second terminal, from the repository root:
+History is kept in page memory only. Closing or refreshing the page clears it.
+Fonts are served locally; their licence is in `custom/viewer/source-sans-3-license.txt`.
+Register new automatic choices in `AUTOMATIC_AGENTS` in `custom/server.py`.
+Every agent implementation belongs in the shared `agents/` folder.
+
+### Professor version
+
+```bash
+python -m professor.server.server --host 127.0.0.1 --seed 42
+```
+
+This serves the professor's original UI, including its original Start/Reset
+buttons. The browser is a viewer; connect an agent separately in another terminal:
 
 ```bash
 source .venv/bin/activate
-cd template
 python -m agents.dummy_agent --seed 42
 ```
 
-The original terminal controls remain available through
-`python -m agents.manual_agent` from `template/`.
+The same shared agent can connect to either server. For the supplied terminal
+keyboard controls, use `python -m agents.manual_agent` instead.
+If targeting a non-default server address, use the agent's `--uri` option where
+supported, for example `python -m agents.dummy_agent --uri ws://localhost:8765/ws`.
 
-The server seed controls game randomness; the dummy agent seed controls its
-random actions. Record both, along with FPS and the evaluation stopping rule.
+## Why the versions behave differently
 
-## Check the template
+Both versions use the professor's game rules, collisions, rewards, cooldowns,
+difficulty and simulation timing. `custom/server.py` subclasses the reference
+server and serves its own viewer; it does not duplicate or replace game physics.
+Agents receive the original observation schema in either version.
 
-From the repository root, with the virtual environment active:
+The differences are the controls around the game. The professor version expects
+separate Python agents and uses its original connection/reset/game-over behaviour.
+The custom version additionally launches agents, accepts browser keyboard input,
+keeps finished scores visible, releases completed player connections, manages
+pause/resume and keeps page-session history. These convenience lifecycle changes
+apply only to the custom server. Its automatic agent runs through the same shared
+Python module and WebSocket protocol as a separately launched agent.
+
+## Evaluation isolation and checks
+
+Use the professor version **without opening the browser** for formal measurements.
+Keep seeds, FPS, agent transport, logging and run budgets consistent across methods.
+The UI and real-time networking consume resources; interactive timing and paused
+runs are not formal benchmark evidence. Independently scheduled WebSocket runs
+are not guaranteed to have identical scores, even with the same seed.
+
+`tests/reference_manifest.json` records hashes of the restored reference files,
+including the original viewer and shared supplied agents. Integrity checks verify
+these bytes. Four fixed-seed action replays compare game states, RNG states and
+active-run agent observations between both server classes. These checks do not
+establish wall-clock performance or end-to-end live score equivalence.
+
+From the repository root:
 
 ```bash
-cd template
+# Our regression and equivalence checks
+python -m unittest discover -s tests -v
+node --test tests/browser_controls.test.cjs
+
+# Professor's original tests, with their original import layout
+cd professor
 python -m unittest discover -s tests -v
 ```
-
 
 ## Group identification
 
@@ -114,3 +164,17 @@ python -m unittest discover -s tests -v
 
 For report figures, use Source Sans 3 and the group's agreed colour palette.
 Check `Assignment Brief.pdf` for the full requirements before submission.
+
+## Viewer typography
+
+The viewer defines five shared font-size tokens in `styles.css`:
+
+| Token | Size |
+|---|---|
+| XS | 12 px / 0.75rem |
+| SM | 14 px / 0.875rem |
+| MD | 16 px / 1rem |
+| LG | 18 px / 1.125rem |
+| XL | 22 px / 1.375rem |
+
+Metric values use LG; button labels and metric titles use XS.

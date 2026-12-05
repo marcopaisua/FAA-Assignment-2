@@ -1,0 +1,163 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+function viewer() {
+    const handlers = {};
+    const elements = {};
+    const context = new Proxy({}, { get: () => () => {} });
+    const doc = { hidden: false, addEventListener: (key, fn) => handlers[key] = fn };
+    function element() {
+        return {
+            value: '', dataset: {}, children: [], attributes: {}, textWrites: 0,
+            get textContent() { return this.text || ''; },
+            set textContent(value) { this.text = value; this.textWrites += 1; },
+            setAttribute(key, value) { this.attributes[key] = value; },
+            getAttribute(key) { return this.attributes[key]; },
+            contains(target) { return this === target || this.children.includes(target); },
+            blur() { if (doc.activeElement === this) doc.activeElement = null; },
+            addEventListener() {}, getContext: () => context,
+            focus() { doc.activeElement = this; },
+            append(...items) { this.children.push(...items); if (!this.value && items[0]?.value) this.value = items[0].value; },
+            replaceChildren() { this.children = []; this.value = ''; },
+        };
+    }
+    doc.getElementById = (id) => {
+        if (!elements[id]) { elements[id] = element(); if (id === 'agent-options') elements[id].hidden = true; }
+        return elements[id];
+    };
+    doc.createElement = element;
+    class Socket {
+        static OPEN = 1;
+        constructor() { this.readyState = 1; this.sent = []; Socket.last = this; }
+        send(data) { this.sent.push(JSON.parse(data)); }
+        close() { this.readyState = 3; this.onclose?.(); }
+    }
+    class Client {
+        constructor() { this.ws = { readyState: 1 }; this.actions = []; Client.last = this; }
+        static wsUrl() { return 'ws://localhost/ws'; }
+        sendAction(data) { this.actions.push(data); }
+        sendCommand(command) { this.actions.push({ command }); }
+    }
+    const box = vm.createContext({ document: doc, window: { addEventListener() {} }, WebSocket: Socket,
+        GameClient: Client, performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() {}, setInterval() {} });
+    const source = fs.readFileSync(path.join(__dirname, '../custom/viewer/script.js'), 'utf8');
+    vm.runInContext(source.replace(/^import .*;\n/, ''), box);
+    function update(extra = {}) {
+        Client.last.onUpdate({ ui_controls: true, player_id: null, run_id: 0, control_mode: null, available_agents: [{ id: 'random', name: 'Random agent' }],
+            aliens: [], lasers: [], player_x: 5, player_y: 0, game_over: false, score: 0, wave: 1,
+            _framework: { state: 'RUNNING' }, ...extra });
+    }
+    return { elements, update, Client, Socket };
+}
+
+test('Manual is selected by default and the single Play button starts it', () => {
+    const { elements, update, Socket } = viewer();
+    update();
+    assert.equal(elements['agent-select'].value, 'manual');
+    assert.equal(elements['play-btn'].textContent, 'Play');
+    elements['play-btn'].onclick();
+    Socket.last.onopen();
+    assert.equal(Socket.last.sent[0].client, 'agent');
+});
+
+test('manual pause retains its connection; only Resume and Reset remain enabled', () => {
+    const { elements, update, Client, Socket } = viewer();
+    update(); elements['play-btn'].onclick();
+    const socket = Socket.last;
+    socket.onmessage({ data: JSON.stringify({ type: 'setup', player_id: 7 }) });
+    const state = { player_id: 7, run_id: 3, control_mode: 'manual', agent_name: 'Manual', score: 80 };
+    update(state);
+    elements['play-btn'].onclick();
+    assert.equal(Client.last.actions.at(-1).action, 'pause_play');
+    assert.equal(socket.readyState, 1);
+    update({ ...state, paused: true });
+    assert.equal(elements['play-btn'].textContent, 'Resume game');
+    assert.equal(elements['play-btn'].disabled, false);
+    assert.equal(elements['agent-select'].disabled, true);
+    assert.equal(elements['reset-btn'].disabled, false);
+    assert.equal(elements['history-body'].children.length, 0);
+    elements['play-btn'].onclick();
+    assert.equal(Client.last.actions.at(-1).action, 'resume_play');
+    update({ ...state, paused: false });
+    assert.equal(elements['play-btn'].textContent, 'Pause game');
+    elements['reset-btn'].onclick();
+    assert.equal(socket.readyState, 3);
+    assert.equal(elements['history-body'].children.length, 1);
+    assert.equal(elements['history-body'].children[0].children[0].children[1].textContent, 80);
+});
+
+test('pause waits for the viewer connection to reconnect', () => {
+    const { elements, update, Client, Socket } = viewer();
+    update(); elements['play-btn'].onclick();
+    Socket.last.onmessage({ data: JSON.stringify({ type: 'setup', player_id: 7 }) });
+    Client.last.ws.readyState = 3;
+    update({ player_id: 7, run_id: 1, control_mode: 'manual' });
+    assert.equal(elements['play-btn'].disabled, true);
+    Client.last.ws.readyState = 1;
+    update({ player_id: 7, run_id: 1, control_mode: 'manual' });
+    assert.equal(elements['play-btn'].disabled, false);
+});
+
+test('repeated game-over updates neither duplicate history nor cancel a new connection', () => {
+    const { elements, update, Socket } = viewer();
+    update({ run_id: 1, game_over: true });
+    update({ run_id: 1, game_over: true });
+    assert.equal(elements['history-body'].children.length, 1);
+    elements['play-btn'].onclick();
+    const socket = Socket.last;
+    update({ run_id: 1, game_over: true });
+    assert.equal(socket.readyState, 1);
+});
+
+test('live frames retain the Pause label node until its label changes', () => {
+    const { elements, update, Socket } = viewer();
+    update(); elements['play-btn'].onclick();
+    Socket.last.onmessage({ data: JSON.stringify({ type: 'setup', player_id: 7 }) });
+    update({ player_id: 7, run_id: 1, control_mode: 'manual' });
+    const writes = elements['play-btn'].textWrites;
+    for (let frame = 0; frame < 60; frame++) update({ player_id: 7, run_id: 1, control_mode: 'manual', score: frame });
+    assert.equal(elements['play-btn'].textWrites, writes);
+});
+
+test('custom agent selection closes the menu and lets Play launch the selected module', () => {
+    const { elements, update, Client } = viewer();
+    update(); elements['agent-select'].onclick();
+    const option = elements['agent-options'].children[1];
+    option.focus(); option.onclick({ detail: 1 });
+    assert.equal(elements['agent-options'].hidden, true);
+    assert.equal(elements['agent-select'].getAttribute('aria-expanded'), 'false');
+    assert.equal(elements['agent-select'].value, 'random');
+    elements['play-btn'].onclick();
+    assert.equal(Client.last.actions.at(-1).action, 'play_automatic');
+    assert.equal(Client.last.actions.at(-1).agent, 'random');
+});
+
+test('reference evaluation server exposes spectator controls only', () => {
+    const { elements, update } = viewer();
+    update({ ui_controls: false });
+    assert.equal(elements['play-btn'].disabled, true);
+    assert.equal(elements['reset-btn'].disabled, true);
+});
+
+test('agent startup cannot be double launched', () => {
+    const { elements, update } = viewer();
+    update({ automatic_pending: true, control_mode: 'automatic' });
+    assert.equal(elements['play-btn'].disabled, true);
+    assert.equal(elements['agent-select'].disabled, true);
+});
+
+test('automatic pause locks the selector until Reset and resumes the same run', () => {
+    const { elements, update, Client } = viewer();
+    update();
+    elements['agent-options'].children[1].onclick({ detail: 1 });
+    update({ player_id: 1, run_id: 2, control_mode: 'automatic', paused: true });
+    assert.equal(elements['play-btn'].textContent, 'Resume game');
+    assert.equal(elements['play-btn'].disabled, false);
+    assert.equal(elements['agent-select'].disabled, true);
+    assert.equal(elements['reset-btn'].disabled, false);
+    elements['play-btn'].onclick();
+    assert.equal(Client.last.actions.at(-1).action, 'resume_play');
+});
