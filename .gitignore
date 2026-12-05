@@ -45,5 +45,7 @@ coverage.xml
 # Large training artefacts; retain small evaluation tables and figures in Git
 /checkpoints/
 /runs/
-/template/checkpoints/
-/template/runs/
+/custom/checkpoints/
+/custom/runs/
+/professor/checkpoints/
+/professor/runs/
