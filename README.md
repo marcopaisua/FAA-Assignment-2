@@ -151,6 +151,10 @@ controls the game. The custom selector uses the defaults above.
 
 ## Game difficulty and wave progression
 
+**Standard simulation rate: 30 FPS**, the professor server’s default. Use this
+rate for development and all agent comparisons. The simulation step is 1/30
+second; the browser display refresh rate may differ.
+
 The professor's rules in `professor/server/logic.py` determine difficulty from
 wave **W** and current score **S**. Newly spawned diving aliens use:
 

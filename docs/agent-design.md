@@ -131,7 +131,8 @@ seeds. Include `p = 0` as an equal-weight comparison, and record the no-free-fir
 report its performance on separate held-out seeds. Also analyse missed shots,
 attacks during cooldown, multiple divers and whether weighted positioning helps.
 
-Use the professor server without a viewer for formal runs, with the same FPS,
+Use the professor server without a viewer for formal runs, at the agreed default
+30 FPS (simulation step 1/30 second), with the same
 agent transport and stopping rule for each method. Record game and agent seeds,
 environment, code revision and parameter values. Real-time WebSocket scheduling
 can affect action timing, so reproducibility must be measured, not assumed. The
