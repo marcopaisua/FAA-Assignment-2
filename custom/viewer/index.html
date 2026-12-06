@@ -9,6 +9,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
+    <div id="shooting-stars" aria-hidden="true"></div>
     <header class="page-heading">
         <h1 id="game-title">Space Invaders<span>.</span></h1>
         <p class="version-label">CUSTOM</p>
@@ -59,7 +60,7 @@
         <div id="right-panel">
         <aside id="history" aria-labelledby="history-title">
             <div class="history-heading"><h2 id="history-title">Session history</h2><span id="history-count">0 runs</span></div>
-            <p class="history-note">Just this visit. A fresh page, a fresh start.</p>
+            <p class="history-note">Saved in this tab for this session.</p>
             <div id="history-empty"><span class="empty-mark" aria-hidden="true">↗</span><p>Your next high score<br>starts here.</p></div>
             <ol id="history-body" aria-label="Scores from this session"></ol>
             <div id="history-pages" class="history-pages" hidden>
@@ -72,7 +73,7 @@
             <button id="overlay-btn" class="quiet-button" type="button" aria-pressed="false">Show agent overlay</button>
             <div id="overlay-legend" class="overlay-legend" hidden>
                 <div id="overlay-details">
-                    <div><span class="legend-dot"></span> Weighted centroid</div>
+                    <div><span class="legend-dot"></span> <span id="overlay-centroid-label">Weighted centroid</span></div>
                     <div><span class="legend-band"></span> Movement tolerance <span id="overlay-tolerance"></span></div>
                     <div><span class="legend-ring"></span> Shooting distance <span id="overlay-distance"></span></div>
                 </div>
@@ -82,5 +83,6 @@
         </div>
     </main>
     <script type="module" src="script.js"></script>
+    <script type="module" src="stars.js"></script>
 </body>
 </html>

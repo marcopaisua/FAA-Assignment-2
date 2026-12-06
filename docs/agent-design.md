@@ -81,7 +81,7 @@ hypothesis that this positioning improves outcomes.
 
 | Parameter | Current value | Status |
 |---|---:|---|
-| Shooting distance | 2.0 cells | Initial setting; requires tuning |
+| Shooting distance | 1.9 cells | Initial setting; requires tuning |
 | Centroid tolerance | 0.5 cells | Reduces adjacent-cell oscillation |
 | Weight offset `c` | 2.0 cells | Initial fixed code value; requires tuning |
 | Weight exponent `p` | 1 | Initial fixed code value; requires tuning |
@@ -109,7 +109,7 @@ compatibility. The game server's seed controls game randomness.
   weights so lower aliens influence the target more strongly. The `c = 2, p = 1`
   choice is a starting point, not a tuned result.
 - **Thresholds:** a 3-cell shooting distance was used for initial development;
-  the current code uses 2.0. The value is not final. A threshold-dependent test
+  the current code uses 1.9. The value is not final. A threshold-dependent test
   was removed at the user's request; other policy and boundary checks remain.
 - **Manual observation:** the user reported reaching wave 64 without losing a life
   before the weighted formula was added. The exact run settings and raw logs were
@@ -123,6 +123,21 @@ compatibility. The game server's seed controls game randomness.
 - **Early smoke checks:** earlier fixed-step checks used different versions of the
   policy and a small set of seeds. They were debugging checks, not comparable final
   results. No formal evaluation of the current weighted policy is recorded.
+
+## Simple scripted baseline
+
+A separate `agents/simple_centroid_agent.py` baseline gives every active alien
+an equal weight and tracks their mean x position even during a dive. With no
+diver, it shoots whenever shooting is legal; during a dive, it shoots only
+when an attacker is within the weighted agent's default distance (currently
+1.9 cells). It continues tracking during attacks, including while waiting to
+shoot. A 0.5-cell deadband prevents jitter, and shooting takes priority over
+movement. This replaces the earlier version that fired freely during dives;
+the user observed that version lost quickly. This compares several differences,
+not weighting alone. Neither version has been formally benchmarked.
+
+The selected learning approach for a future agent is a DQN using structured game
+state. It is not implemented or trained yet.
 
 ## Evaluation and tuning to do
 

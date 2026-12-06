@@ -82,7 +82,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Centroid tracking and proximity shooting agent")
     parser.add_argument("--uri", "-u", default="ws://localhost:8765/ws", help="Game WebSocket URI")
     parser.add_argument("--shoot-distance", type=float, default=DEFAULT_SHOOT_DISTANCE,
-                        help="Shoot when a diving alien is within this many grid cells (default: 2)")
+                        help="Shoot when a diving alien is within this many grid cells (default: 1.9)")
     parser.add_argument("--centroid-tolerance", type=float, default=DEFAULT_CENTROID_TOLERANCE,
                         help="Idle this close to the horizontal centroid; minimum 0 (default: 0.5)")
     parser.add_argument("--seed", "-s", type=int, default=None,

@@ -89,12 +89,15 @@ Ship and alien rings each show a 0.4-cell radius: their overlap illustrates the
 0.8-cell ship/alien collision threshold. Only diving aliens can hit the ship.
 Laser/alien collisions use a separate 0.8-cell distance from the missile tip to
 the alien centre, so the alien ring alone does not represent that hit threshold.
-Use **Show agent overlay** to inspect the running Centroid agent’s weighted target,
-movement tolerance and shooting-distance circle. The overlay is available for the
-custom-launched Centroid agent with its default parameters; it is a visual debugging
-aid and is disabled by default.
+Use **Show agent overlay** to inspect either centroid agent’s target, movement
+tolerance and shooting-distance circle during a custom-launched run. Manual and
+Random modes show their controls or decision rule and available-action count;
+they have no centroid target or shooting threshold. The overlay is a visual aid,
+disabled by default, and uses the centroid agents' default parameters.
 
-History is kept in page memory only. Closing or refreshing the page clears it.
+History is stored in this browser tab’s session storage, so it survives reloads
+and server restarts in the same tab. Closing the tab normally ends the session.
+If browser storage is unavailable or full, new history stays in memory only.
 Fonts are served locally; their licence is in `custom/viewer/source-sans-3-license.txt`.
 Register new automatic choices in `AUTOMATIC_AGENTS` in `custom/server.py`.
 Every agent implementation belongs in the shared `agents/` folder.
@@ -118,6 +121,26 @@ keyboard controls, use `python -m agents.manual_agent` instead.
 If targeting a non-default server address, use the agent's `--uri` option where
 supported, for example `python -m agents.dummy_agent --uri ws://localhost:8765/ws`.
 
+## Simple scripted baseline
+
+Select **Simple centroid agent** in the custom UI, or connect it to either server:
+
+```bash
+python -m agents.simple_centroid_agent --uri ws://localhost:8765/ws
+```
+
+The agent follows the unweighted mean horizontal position of active aliens,
+including during dives. When no alien is diving, it shoots whenever shooting is
+legal. During an attack it shoots only when a diver is within the weighted
+agent's default shooting distance (currently 1.9 cells); otherwise it continues
+to track the centroid. It holds within 0.5 cells of the mean to avoid oscillation.
+Shooting takes priority over movement because the server accepts one action at a
+time. The deterministic policy accepts `--seed` for launcher compatibility and
+has not yet been formally evaluated.
+
+The selected learning approach is a state-based DQN; its implementation and
+training remain future work.
+
 ## Centroid and proximity agent
 
 For the full policy, weighting graph, decision history and evaluation plans, see
@@ -133,7 +156,7 @@ python -m agents.centroid_agent --uri ws://localhost:8765/ws
 The action priorities are:
 
 1. **Any active attacker:** hold position. Shoot only if a diving alien is within
-   **2 grid cells** and shooting is available; otherwise idle. This also applies
+   **1.9 grid cells** and shooting is available; otherwise idle. This also applies
    while an attacker is still far away or the gun is cooling down. Proximity is
    straight-line distance; horizontal alignment is deliberately not checked.
 2. **No attacker:** move towards the height-weighted horizontal centroid of all

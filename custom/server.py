@@ -5,11 +5,13 @@ import logging
 import os
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
 from aigf import interface
 from agents.centroid_agent import weighted_centroid, DEFAULT_SHOOT_DISTANCE, DEFAULT_CENTROID_TOLERANCE
+from agents.simple_centroid_agent import unweighted_centroid
 from professor.server.server import DEFAULT_FPS, SpaceInvadersGameServer, parse_args
 
 VIEWER_DIR = Path(__file__).resolve().parent / "viewer"
@@ -18,6 +20,7 @@ VIEWER_DIR = Path(__file__).resolve().parent / "viewer"
 AUTOMATIC_AGENTS = {
     "random": ("Random agent", "agents.dummy_agent"),
     "centroid": ("Centroid agent", "agents.centroid_agent"),
+    "simple_centroid": ("Simple centroid agent", "agents.simple_centroid_agent"),
 }
 
 
@@ -32,6 +35,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
         self.wave_cap: int | None = None
         self.cap_reached = False
         self.run_id = 0
+        self.server_instance_id = uuid.uuid4().hex
         self.control_mode: str | None = None
         self.agent_name: str | None = None
         self.control_error: str | None = None
@@ -199,16 +203,18 @@ class BrowserGameServer(SpaceInvadersGameServer):
     def get_state(self) -> dict[str, Any]:
         state = super().get_state()
         overlay = None
-        if self.overlay_enabled and self.control_mode == "automatic" and self.agent_name == "Centroid agent" and self.player_id is not None:
+        if self.overlay_enabled and self.control_mode == "automatic" and self.agent_name in ("Centroid agent", "Simple centroid agent") and self.player_id is not None:
             overlay = {
-                "centroid_x": weighted_centroid(state["aliens"], state["player_y"]),
+                "centroid_x": (weighted_centroid(state["aliens"], state["player_y"])
+                               if self.agent_name == "Centroid agent" else unweighted_centroid(state["aliens"])),
+                "kind": "weighted" if self.agent_name == "Centroid agent" else "simple",
                 "centroid_tolerance": DEFAULT_CENTROID_TOLERANCE,
                 "shoot_distance": DEFAULT_SHOOT_DISTANCE,
                 "holding": any(alien.get("is_diving") for alien in state["aliens"]),
             }
         return {
             **state,
-            "ui_controls": True, "run_id": self.run_id, "paused": self.paused, "start_wave": self.start_wave,
+            "ui_controls": True, "run_id": self.run_id, "server_instance_id": self.server_instance_id, "paused": self.paused, "start_wave": self.start_wave,
             "wave_cap": self.wave_cap, "cap_reached": self.cap_reached, "waves_cleared": self.game.wave - self.start_wave,
             "control_mode": self.control_mode, "agent_name": self.agent_name,
             "run_seed": self.game.seed, "automatic_pending": self._starting,

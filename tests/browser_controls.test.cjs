@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function viewer() {
+function viewer(storage = new Map()) {
     const handlers = {};
     const elements = {};
     const context = new Proxy({}, { get: () => () => {} });
@@ -41,7 +41,8 @@ function viewer() {
         sendAction(data) { this.actions.push(data); }
         sendCommand(command) { this.actions.push({ command }); }
     }
-    const box = vm.createContext({ document: doc, window: { addEventListener() {} }, WebSocket: Socket,
+    const sessionStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
+    const box = vm.createContext({ document: doc, window: { addEventListener() {}, sessionStorage }, WebSocket: Socket,
         GameClient: Client, performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() {}, setInterval() {} });
     const source = fs.readFileSync(path.join(__dirname, '../custom/viewer/script.js'), 'utf8');
     vm.runInContext(source.replace(/^import .*;\n/, ''), box);
@@ -210,12 +211,36 @@ test('overlay message and legend follow the selected agent', () => {
     const { elements, update } = viewer();
     update({ available_agents: [{ id: 'random', name: 'Random agent' }, { id: 'centroid', name: 'Centroid agent' }] });
     assert.equal(elements['overlay-details'].hidden, true);
-    assert.equal(elements['overlay-state'].textContent, 'No overlay is available for Manual play.');
+    assert.match(elements['overlay-state'].textContent, /Manual control/);
     elements['agent-options'].children[1].onclick({ detail: 1 });
-    assert.equal(elements['overlay-state'].textContent, 'No overlay is available for Random agent.');
+    assert.match(elements['overlay-state'].textContent, /Random agent chooses/);
     elements['agent-options'].children[2].onclick({ detail: 1 });
     assert.equal(elements['overlay-details'].hidden, false);
     assert.equal(elements['overlay-state'].textContent, 'Start Centroid agent to see its overlay.');
     update({ player_id: 1, control_mode: 'automatic', agent_name: 'Centroid agent', overlay: { holding: true, centroid_tolerance: 0.5, shoot_distance: 2 } });
     assert.equal(elements['overlay-state'].textContent, 'Holding during attack');
+});
+
+
+test('simple centroid overlay describes its own tracking', () => {
+    const { elements, update } = viewer();
+    const agents = [{ id: 'simple_centroid', name: 'Simple centroid agent' }];
+    update({ available_agents: agents });
+    elements['agent-options'].children[1].onclick({ detail: 1 });
+    assert.equal(elements['overlay-centroid-label'].textContent, 'Unweighted centroid');
+    update({ available_agents: agents, player_id: 1, control_mode: 'automatic', agent_name: 'Simple centroid agent', overlay: { holding: true, centroid_tolerance: 0.5, shoot_distance: 1.9 } });
+    assert.equal(elements['overlay-state'].textContent, 'Tracking during attack');
+});
+
+
+test('history survives reload, avoids duplicates, and distinguishes server restarts', () => {
+    const storage = new Map();
+    const first = viewer(storage);
+    first.update({ server_instance_id: 'server-a', run_id: 1, game_over: true, score: 100 });
+    const reloaded = viewer(storage);
+    assert.equal(reloaded.elements['history-body'].children.length, 1);
+    reloaded.update({ server_instance_id: 'server-a', run_id: 1, game_over: true, score: 100 });
+    assert.equal(reloaded.elements['history-body'].children.length, 1);
+    reloaded.update({ server_instance_id: 'server-b', run_id: 1, game_over: true, score: 200 });
+    assert.equal(reloaded.elements['history-body'].children.length, 2);
 });

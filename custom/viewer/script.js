@@ -19,7 +19,18 @@ const historyBody = document.getElementById('history-body');
 const historyEmpty = document.getElementById('history-empty');
 const heldKeys = new Set();
 const recordedRuns = new Set();
-const history = []; // Page-session only: no local storage or server persistence.
+const history = []; // Stored only in this browser tab's session storage.
+const historyStorageKey = 'space-invaders-session-history-v1';
+try {
+    const saved = JSON.parse(window.sessionStorage.getItem(historyStorageKey) || '[]');
+    if (Array.isArray(saved)) {
+        for (const run of saved) {
+            if (!run || typeof run !== 'object') continue;
+            history.push(run);
+            if (typeof run.key === 'string') recordedRuns.add(run.key);
+        }
+    }
+} catch { /* Storage can be unavailable or contain invalid data. */ }
 const historyPageSize = 3;
 let historyPage = 0;
 const TILE_SIZE = 40;
@@ -46,13 +57,18 @@ const client = new GameClient();
 
 function recordRun(outcome) {
     const data = latestState;
-    if (!data?.run_id || recordedRuns.has(data.run_id)) return;
-    recordedRuns.add(data.run_id);
+    if (!data?.run_id) return;
+    const key = `${data.server_instance_id ?? 'legacy'}:${data.run_id}`;
+    if (recordedRuns.has(key)) return;
+    recordedRuns.add(key);
     history.unshift({
+        key,
         mode: data.agent_name || 'External agent', score: data.score,
         wave: data.wave, outcome, seed: data.run_seed ?? 'Random',
     });
     historyPage = 0;
+    try { window.sessionStorage.setItem(historyStorageKey, JSON.stringify(history)); }
+    catch { /* Keep using in-memory history if storage is unavailable or full. */ }
     renderHistory();
 }
 
@@ -85,6 +101,7 @@ function renderHistory() {
     });
 }
 
+renderHistory();
 document.getElementById('history-newer').onclick = () => { if (historyPage > 0) { historyPage--; renderHistory(); } };
 document.getElementById('history-older').onclick = () => { if ((historyPage + 1) * historyPageSize < history.length) { historyPage++; renderHistory(); } };
 
@@ -112,14 +129,24 @@ function renderControls() {
     playBtn.dataset.mode = agentSelect.value;
     overlayBtn.disabled = !enabled || !connected;
     const activeName = busy ? latestState.agent_name : agentSelect.textContent;
-    const supportsOverlay = busy ? latestState.control_mode === 'automatic' && activeName === 'Centroid agent' : agentSelect.value === 'centroid';
+    const kind = busy
+        ? (activeName === 'Centroid agent' && latestState.control_mode === 'automatic' ? 'weighted'
+            : activeName === 'Simple centroid agent' && latestState.control_mode === 'automatic' ? 'simple'
+            : activeName === 'Random agent' && latestState.control_mode === 'automatic' ? 'random'
+            : latestState.control_mode === 'manual' ? 'manual' : 'external')
+        : (agentSelect.value === 'centroid' ? 'weighted' : agentSelect.value === 'simple_centroid' ? 'simple'
+            : agentSelect.value === 'random' ? 'random' : 'manual');
     const overlay = latestState?.overlay;
-    document.getElementById('overlay-details').hidden = !supportsOverlay;
-    document.getElementById('overlay-state').textContent = overlay
-        ? (overlay.holding ? 'Holding during attack' : 'Tracking centroid')
-        : supportsOverlay ? 'Start Centroid agent to see its overlay.'
-        : activeName === 'Manual' ? 'No overlay is available for Manual play.'
-        : `No overlay is available for ${activeName || 'this agent'}.`;
+    const centroidAgent = kind === 'weighted' || kind === 'simple';
+    document.getElementById('overlay-details').hidden = !centroidAgent;
+    document.getElementById('overlay-centroid-label').textContent = kind === 'simple' ? 'Unweighted centroid' : 'Weighted centroid';
+    const legalCount = latestState?.valid_actions?.length ?? 0;
+    document.getElementById('overlay-state').textContent = overlay && centroidAgent
+        ? (overlay.holding ? (kind === 'weighted' ? 'Holding during attack' : 'Tracking during attack') : 'Tracking centroid')
+        : centroidAgent ? `Start ${activeName} to see its overlay.`
+        : kind === 'random' ? `Random agent chooses among legal actions and idle. ${busy ? `${legalCount} actions available.` : 'Start a run to see available actions.'}`
+        : kind === 'manual' ? `Manual control: move with A/D or arrows; shoot with Space. ${busy ? `${legalCount} actions available.` : ''}`
+        : 'External agent: its decision process is not available.';
     const waveSettingsLocked = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
     startWaveToggle.disabled = waveSettingsLocked;
     waveCapToggle.disabled = waveSettingsLocked;
