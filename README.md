@@ -286,9 +286,13 @@ and held-out check reached the 200-wave cap on all 100 held-out seeds, with
 some lives lost; see [the design record](docs/agent-design.md). This is not yet
 a baseline comparison or a verified full-game professor-server result.
 
-- **Choose the remaining agents:** retain the supplied random agent and simple
-  scripted centroid baseline; decide whether to add another learned or optimised
-  agent. Document each policy and its inputs and parameters.
+- **Develop the next agent:** build an imitation-learning agent based on the
+  tuned centroid agent. Define its observations, training data and model before
+  implementation; keep the supplied random and simple scripted agents as baselines.
+- **Tune and evaluate the agents:** use development seeds for training and tuning,
+  then evaluate all selected agents under the shared held-out protocol below.
+- **Complete the report:** analyse the results and trade-offs after the agent
+  evaluations are complete.
 - **Complete a fair comparison:** evaluate the selected centroid agent, random
   agent and simple scripted baseline under the same game, 30 FPS, starting wave,
   seeds and stopping rules. Use the held-out game seeds 5000–5099 for the final
