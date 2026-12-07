@@ -208,7 +208,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
                 "centroid_x": (weighted_centroid(state["aliens"], state["player_y"])
                                if self.agent_name == "Centroid agent" else unweighted_centroid(state["aliens"])),
                 "kind": "weighted" if self.agent_name == "Centroid agent" else "simple",
-                "centroid_tolerance": DEFAULT_CENTROID_TOLERANCE,
+                "centroid_tolerance": (DEFAULT_CENTROID_TOLERANCE if self.agent_name == "Centroid agent" else 0.5),
                 "shoot_distance": DEFAULT_SHOOT_DISTANCE,
                 "holding": any(alien.get("is_diving") for alien in state["aliens"]),
             }

@@ -42,7 +42,7 @@ coverage.xml
 /docs_out/
 *.log
 
-# Large training artefacts; retain small evaluation tables and figures in Git
+# Local experiment outputs and checkpoints
 /checkpoints/
 /runs/
 /custom/checkpoints/

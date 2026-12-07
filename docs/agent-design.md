@@ -44,19 +44,19 @@ Each active alien receives a weight based on its vertical height above the playe
 
 ```text
 h_i = max(0, y_i - y_player)
-w_i = 1 / (h_i + 2)
+w_i = 1 / (h_i + 1)
 x_target = sum(w_i * x_i) / sum(w_i)
 ```
 
-A lower alien has greater influence over the horizontal target. The two-cell
-offset keeps weights finite and limits how strongly a very low alien dominates.
-The player moves one grid cell per action. The 0.5-cell tolerance covers the midpoint between adjacent positions, reducing
-back-and-forth movement. A moving centroid can still cross cell boundaries.
+A lower alien has greater influence over the horizontal target. The one-cell
+offset keeps weights finite while giving lower aliens greater influence.
+The player moves one grid cell per action. The selected 0.4-cell tolerance can
+cause back-and-forth movement near the midpoint between positions.
 
 ![Curves comparing height-based weights](figures/alien-height-weight-curves.png)
 
 *Figure 1. Example weighting curves normalised to 1 at height 2 so their shapes
-can be compared. Purple is the implemented formula; blue gives equal weight. The
+can be compared. Purple represents the previous offset 2; blue gives equal weight. The tuned offset 1 is not plotted. The
 pink curve emphasises low aliens more strongly, while orange is flatter. The plot
 clips the parts of the purple and pink curves above 1.6.*
 
@@ -66,7 +66,7 @@ The figure illustrates the more general family:
 w(h) = 1 / (h + c)^p
 ```
 
-The current code uses `c = 2`, `p = 1`. Larger `p` emphasises lower aliens more;
+The current code uses `c = 1`, `p = 1`. Larger `p` emphasises lower aliens more;
 larger positive `c` generally reduces their relative advantage. `p = 0` gives
 equal weights. The plot normalises each curve by its weight at `h = 2`:
 `[(2 + c) / (h + c)]^p`. That scaling does not change the centroid because the
@@ -81,13 +81,13 @@ hypothesis that this positioning improves outcomes.
 
 | Parameter | Current value | Status |
 |---|---:|---|
-| Shooting distance | 1.9 cells | Initial setting; requires tuning |
-| Centroid tolerance | 0.5 cells | Reduces adjacent-cell oscillation |
-| Weight offset `c` | 2.0 cells | Initial fixed code value; requires tuning |
-| Weight exponent `p` | 1 | Initial fixed code value; requires tuning |
+| Shooting distance | 1.9 cells | Selected by development tuning |
+| Centroid tolerance | 0.4 cells | Selected by tuning; increases oscillation |
+| Weight offset `c` | 1.0 cell | Selected by development tuning |
+| Weight exponent `p` | 1 | Fixed; not tuned |
 
 `--shoot-distance` and `--centroid-tolerance` are configurable when launching the
-agent. The custom UI launches the defaults. The weight offset and exponent are currently fixed in code, not exposed as tuning parameters.
+agent. The custom UI launches the defaults. The weight offset is configurable with `--weight-offset`; `--equal-weight` uses equal weights. The exponent is fixed at 1.
 The policy itself is deterministic; its accepted `--seed` is for launcher
 compatibility. The game server's seed controls game randomness.
 
@@ -109,7 +109,7 @@ compatibility. The game server's seed controls game randomness.
   weights so lower aliens influence the target more strongly. The `c = 2, p = 1`
   choice is a starting point, not a tuned result.
 - **Thresholds:** a 3-cell shooting distance was used for initial development;
-  the current code uses 1.9. The value is not final. A threshold-dependent test
+  the selected value is 1.9. A threshold-dependent test
   was removed at the user's request; other policy and boundary checks remain.
 - **Manual observation:** the user reported reaching wave 64 without losing a life
   before the weighted formula was added. The exact run settings and raw logs were
@@ -122,7 +122,7 @@ compatibility. The game server's seed controls game randomness.
   cap result.
 - **Early smoke checks:** earlier fixed-step checks used different versions of the
   policy and a small set of seeds. They were debugging checks, not comparable final
-  results. No formal evaluation of the current weighted policy is recorded.
+  results. Those checks were not a formal evaluation; see the later headless development check.
 
 ## Simple scripted baseline
 
@@ -136,14 +136,60 @@ movement. This replaces the earlier version that fired freely during dives;
 the user observed that version lost quickly. This compares several differences,
 not weighting alone. Neither version has been formally benchmarked.
 
-The selected learning approach for a future agent is a DQN using structured game
-state. It is not implemented or trained yet.
+## 100-seed headless development check
+
+The current weighted centroid policy was evaluated on game seeds 3000–3099,
+starting each game at wave 1 and using its default 1.9-cell shooting distance
+and 0.5-cell movement tolerance. A separate runner used the professor's
+unmodified `SpaceInvaders` game logic, applying one agent action then advancing
+one 1/30-second tick. Games stopped at 100 waves cleared (start of wave 101),
+game over, or a 120,000-tick safety limit; all outcomes were recorded.
+
+All 100 runs reached the 100-wave cap: 87 lost no lives, 12 lost one and one
+(seed 3030) lost two. None ended in game over or hit the safety limit. Mean
+score at the cap was 24,889.1 (sample standard deviation 31.53; range 24,720–
+24,900); mean lives lost was 0.14 (sample standard deviation 0.38). Every run
+was repeated once and reproduced exactly by seed for score, waves cleared,
+lives lost, step count and ending under this headless method.
+
+Raw per-seed CSVs, source hashes and environment metadata are stored in the
+Git-ignored `runs/centroid-seeds-3000-3099-20261206-run1/` and `-repeat/`
+folders, together with a snapshot of the runner used for each check. Those
+ignored local artifacts are not included automatically when sharing the repository.
+
+This is a capped development check, not a proof of success on every seed or an
+unlimited run. Direct synchronous action/tick execution does not validate
+real-time WebSocket scheduling or end-to-end live reproducibility. A formal
+baseline comparison and reference-server evaluation are still needed.
+
+## 200-wave tuning and held-out check
+
+A two-stage grid selected shooting distance 1.9, tolerance 0.4 and weight offset
+1.0 using development seeds 4000–4029 and 4100–4129. On held-out seeds
+5000–5099, all 100 direct-logic games cleared 200 waves: 78 lost no lives, 20
+lost one and two lost two. Mean lives lost was 0.24 (sample SD 0.474), mean
+score 49,879.5 (sample SD 40.96), and mean steps 93,403.93 (sample SD 14.89).
+No game ended in defeat or hit the 200,000-tick safety limit.
+
+The 0.4 tolerance causes substantially more movement than 0.5: on the same
+30 refinement seeds with distance 1.9 and offset 1, the means were 15,015 and
+6,583 moves, and mean lives lost were 0.167 and 0.267 respectively. Movement
+was recorded but not used to select the winner. The previous default was
+1.9/0.5/2; it was not evaluated on the held-out seeds, so the tuning results
+alone do not establish an improvement over that baseline.
+
+Results and source hashes are in the Git-ignored local file
+`runs/centroid-tuning-20261207.json`. The agent defaults were changed after the
+run, so its current file hash differs from the recorded hash; the tested
+configurations were passed explicitly to the policy. See the [tuning
+procedure](../tuning/centroid_tuning.md). These are direct-logic results, not
+verified live-server results.
 
 ## Evaluation and tuning to do
 
 Compare the current weighted policy with the previous equal-weight policy and the
 supplied random agent under the same protocol. The brief asks for score, waves
-cleared and lives lost over multiple seeds, including spread. The agreed cap is 100 waves cleared (stop at the beginning of wave 101 for a
+cleared and lives lost over multiple seeds, including spread. The agreed cap is 200 waves cleared (stop at the beginning of wave 201 for a
 normal wave-1 start). Record score, waves cleared, lives lost, and whether each
 run reached the cap or ended by game over. Report the number of capped runs with
 aggregate results. Seed count and metric summaries still need to be chosen.
@@ -151,9 +197,8 @@ aggregate results. Seed count and metric summaries still need to be chosen.
 The formal cap has not yet been implemented in a professor-server evaluation
 runner. The optional custom UI cap is for interactive testing.
 
-Tune shooting distance and, once made configurable, `c` and `p` on development
-seeds. Include `p = 0` as an equal-weight comparison, and record the no-free-fire rule and tolerance. Select a configuration using only development results, then
-report its performance on separate held-out seeds. Also analyse missed shots,
+Compare the selected agent with random and simple scripted baselines on the
+same held-out seeds and protocol. Also analyse missed shots,
 attacks during cooldown, multiple divers and whether weighted positioning helps.
 
 Use the professor server without a viewer for formal runs, at the agreed default

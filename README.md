@@ -4,7 +4,7 @@ Universidade de Aveiro · Fundamentos de Aprendizagem Automática · 2026/2027
 
 Build and evaluate an agent for the professor's Space Invaders game.
 The first scripted agent tracks the wave centroid and shoots nearby divers.
-The formal evaluation protocol is still to be decided.
+A formal evaluation and baseline comparison remain to be completed.
 
 ## Repository structure
 
@@ -23,16 +23,16 @@ The formal evaluation protocol is still to be decided.
 ├── custom/          # Our browser controls and redesigned UI
 │   ├── server.py
 │   └── viewer/
-├── tests/           # Browser lifecycle, integrity and equivalence checks
+├── docs/            # Centroid design and evaluation record
+├── tuning/          # Agent parameter tuning
 ├── pyproject.toml   # Install both versions and the shared agents together
 ├── .gitignore
 └── .editorconfig
 ```
 
 The reference comes from [detiuaveiro/ai-space-invader-template](https://github.com/detiuaveiro/ai-space-invader-template),
-commit `a3cf53e6f90e857213c857cd2434b7a84a0445c7`. The reference manifest maps
-original files to their new locations. Unused documentation-publishing workflow
-and original ignore rules remain omitted; shared root ignore rules apply.
+commit `a3cf53e6f90e857213c857cd2434b7a84a0445c7`. Unused documentation-publishing
+workflow and original ignore rules remain omitted; shared root ignore rules apply.
 
 ## Setup
 
@@ -138,13 +138,12 @@ Shooting takes priority over movement because the server accepts one action at a
 time. The deterministic policy accepts `--seed` for launcher compatibility and
 has not yet been formally evaluated.
 
-The selected learning approach is a state-based DQN; its implementation and
-training remain future work.
-
 ## Centroid and proximity agent
 
-For the full policy, weighting graph, decision history and evaluation plans, see
-[Agent design and decisions](docs/agent-design.md).
+For the policy, tuning results, decision history and evaluation plans, see
+[Agent design and decisions](docs/agent-design.md). A separate 100-seed
+headless development check reached the 100-wave cap in all runs; see that record
+for lives lost, reproducibility and the distinction from real-time evaluation.
 
 Select **Centroid agent** in the custom UI and press Play, or run the same shared
 agent against either server from the repository root:
@@ -160,21 +159,24 @@ The action priorities are:
    while an attacker is still far away or the gun is cooling down. Proximity is
    straight-line distance; horizontal alignment is deliberately not checked.
 2. **No attacker:** move towards the height-weighted horizontal centroid of all
-   active aliens. Each weight is `1 / (height above player + 2)`; the offset
-   prevents extreme weights near the ship. Idle within **0.5 cells** of that
+   active aliens. Each weight is `1 / (height above player + 1)`; the offset
+   prevents extreme weights near the ship. Idle within **0.4 cells** of that
    centroid, or if movement is unavailable. The agent does not shoot freely.
 
 There is no dodging, prediction, learning or random action selection. The defaults
-are initial choices, not tuned values. Both thresholds can be configured:
+were selected by the documented development tuning search. Parameters can be configured:
 
 ```bash
 python -m agents.centroid_agent --shoot-distance 2 --centroid-tolerance 0.5
 ```
 
-The 0.5-cell tolerance covers the midpoint between adjacent positions, reducing
-back-and-forth movement. A moving centroid can still cross cell boundaries. The agent accepts `--seed`
+The tuned 0.4-cell tolerance can cause back-and-forth movement near cell
+boundaries; movement was not used as a selection criterion. The agent accepts `--seed`
 for launcher compatibility but does not use randomness; the server seed still
 controls the game. The custom selector uses the defaults above.
+
+The [tuning procedure](tuning/centroid_tuning.md) explains how to search the
+centroid parameters and evaluate the selected configuration.
 
 ## Game difficulty and wave progression
 
@@ -240,8 +242,8 @@ Python module and WebSocket protocol as a separately launched agent.
 
 ## Evaluation isolation and checks
 
-The agreed formal testing cap is **100 waves cleared**: for a run starting in
-wave 1, stop as wave 101 begins. Report score, waves cleared and lives lost for
+The agreed testing cap is **200 waves cleared**: for a run starting in
+wave 1, stop as wave 201 begins. Report score, waves cleared and lives lost for
 each run and label whether it reached the cap or ended by game over. A capped
 run is not a game-over result; report the number of capped runs alongside any
 aggregate metrics. Manual runs remain unlimited by default.
@@ -256,20 +258,11 @@ The UI and real-time networking consume resources; interactive timing and paused
 runs are not formal benchmark evidence. Independently scheduled WebSocket runs
 are not guaranteed to have identical scores, even with the same seed.
 
-`tests/reference_manifest.json` records hashes of the restored reference files,
-including the original viewer and shared supplied agents. Integrity checks verify
-these bytes. Four fixed-seed action replays compare game states, RNG states and
-active-run agent observations between both server classes. These checks do not
-establish wall-clock performance or end-to-end live score equivalence.
-
-From the repository root:
+Earlier fixed-seed action replays compared game states and observations between
+both server classes. They do not establish end-to-end live score equivalence.
+The professor's original tests remain in `professor/tests/` and can be run with:
 
 ```bash
-# Our regression and equivalence checks
-python -m unittest discover -s tests -v
-node --test tests/browser_controls.test.cjs
-
-# Professor's original tests, with their original import layout
 cd professor
 python -m unittest discover -s tests -v
 ```
@@ -286,21 +279,44 @@ python -m unittest discover -s tests -v
 - Topic: Space Invaders agent.
 - Topic e-mail to the professor: status to confirm.
 
-## Work to complete
+## Remaining work
 
-- Define the problem, observations and objective.
-- Evaluate the centroid/proximity scripted baseline alongside the supplied random baseline.
-- Choose and justify the main agent, its features and parameters.
-- Define separate tuning and evaluation seeds, a fixed run budget and stopping rule.
-- Compare score, waves cleared and lives lost over multiple seeds; report mean
-  and spread and analyse failures.
-- Include an agent diagram, game behaviour plot, baseline comparison with spread,
-  and a learning curve or diagnostic plot. Caption and discuss every figure.
-- Record the environment, commands, seeds and parameters needed to reproduce results.
-- Document any template issues with reproduction steps.
+The weighted centroid agent has been tuned. Its direct-game development search
+and held-out check reached the 200-wave cap on all 100 held-out seeds, with
+some lives lost; see [the design record](docs/agent-design.md). This is not yet
+a baseline comparison or a verified full-game professor-server result.
+
+- **Choose the remaining agents:** retain the supplied random agent and simple
+  scripted centroid baseline; decide whether to add another learned or optimised
+  agent. Document each policy and its inputs and parameters.
+- **Complete a fair comparison:** evaluate the selected centroid agent, random
+  agent and simple scripted baseline under the same game, 30 FPS, starting wave,
+  seeds and stopping rules. Use the held-out game seeds 5000–5099 for the final
+  comparison and record the random agent's own seed. Report score, waves cleared,
+  lives lost, mean and spread, capped runs and failures. The 200-wave cap and
+  200,000-tick safety limit are evaluation choices, not natural game-over results.
+- **Verify live-server reproducibility:** implement or agree on a way to stop at
+  the cap using the unmodified professor server. Repeat selected seeded games
+  through the real WebSocket connection, compare the outcomes and document any
+  differences from the fast direct-logic runner. A short connection check passed;
+  full-game matching has not been established.
+- **Preserve results and provenance:** the tuning JSON and earlier results under
+  `runs/` are local and Git-ignored. Decide which evidence to include in the
+  shared submission, and record code versions, dependencies, commands, seeds and
+  parameters. The centroid defaults changed after tuning, so its current source
+  hash differs from the hash saved with the tuning run.
+- **Finish the README/report:** complete group identification and topic-email
+  status; explain the problem, observations, approach, optimisation, search space,
+  protocol and separation of tuning and evaluation seeds. Add the final comparison
+  table with spread, failure analysis, limitations, conclusions and next steps.
+- **Prepare required figures and issues:** include an agent or pipeline diagram,
+  a game-behaviour plot, a baseline comparison with spread, and a learning curve
+  or diagnostic plot. Caption and discuss each. Document any genuine template
+  issues with steps to reproduce them.
 
 For report figures, use Source Sans 3 and the group's agreed colour palette.
-Check `Assignment Brief.pdf` for the full requirements before submission.
+Check `Assignment Brief.pdf` before submission; these items do not by themselves
+establish that every deliverable is complete.
 
 ## Viewer typography
 
