@@ -2,14 +2,14 @@
 
 This folder preserves the reference server, original viewer, tests, licence,
 assets, README and packaging file. The supplied agents are stored once in the
-repository's shared `agents/` folder. `professor/README.md` is the original upstream
+repository's shared `agents/` folder. `professor_interface/README.md` is the original upstream
 README, so its original paths differ from our repository layout.
 
 Install from the repository root using the root `pyproject.toml`.
 Then, from the repository root with the virtual environment active:
 
 ```bash
-python -m professor.server.server --host 127.0.0.1 --seed 42
+python -m professor_interface.server.server --host 127.0.0.1 --seed 42
 ```
 
 Open <http://localhost:8765/> for the original viewer. In another terminal, from

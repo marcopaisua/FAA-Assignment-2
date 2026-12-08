@@ -1,4 +1,4 @@
-"""Optional browser controls. Use professor.server.server unchanged for formal evaluation."""
+"""Optional browser controls. Use professor_interface.server.server unchanged for formal evaluation."""
 import asyncio
 import contextlib
 import logging
@@ -12,7 +12,7 @@ from typing import Any
 from aigf import interface
 from agents.centroid_agent import weighted_centroid, DEFAULT_SHOOT_DISTANCE, DEFAULT_CENTROID_TOLERANCE
 from agents.simple_centroid_agent import unweighted_centroid
-from professor.server.server import DEFAULT_FPS, SpaceInvadersGameServer, parse_args
+from professor_interface.server.server import DEFAULT_FPS, SpaceInvadersGameServer, parse_args
 
 VIEWER_DIR = Path(__file__).resolve().parent / "viewer"
 

@@ -12,7 +12,7 @@ A formal evaluation and baseline comparison remain to be completed.
 .
 ├── Assignment Brief.pdf
 ├── agents/          # One shared copy of all agent code
-├── professor/       # Original game server, original UI and reference files
+├── professor_interface/       # Original game server, original UI and reference files
 │   ├── server/      # Original game logic, server and viewer
 │   ├── tests/       # Original professor tests
 │   ├── assets/      # Original README logo
@@ -20,11 +20,11 @@ A formal evaluation and baseline comparison remain to be completed.
 │   ├── RUNNING.md   # Run instructions for our folder layout
 │   ├── LICENSE
 │   └── pyproject.toml  # Unchanged reference packaging file
-├── custom/          # Our browser controls and redesigned UI
+├── custom_interface/          # Our browser controls and redesigned UI
 │   ├── server.py
 │   └── viewer/
 ├── docs/            # Centroid design and evaluation record
-├── tuning/          # Agent parameter tuning
+├── tuning_evaluation/ # Agent tuning, evaluation and local results
 ├── pyproject.toml   # Install both versions and the shared agents together
 ├── .gitignore
 └── .editorconfig
@@ -46,7 +46,7 @@ python -m pip install -e .
 
 If the old layout was already installed with `pip install -e ./template`, run
 `python -m pip install -e .` once in the existing environment to update the paths.
-Install from the root, rather than from the reference packaging file in `professor/`.
+Install from the root, rather than from the reference packaging file in `professor_interface/`.
 Dependencies are declared in the root `pyproject.toml`; pin the verified environment
 before formal experiments.
 
@@ -59,7 +59,7 @@ Stop the current server with Ctrl+C before switching and refresh the browser.
 ### Custom version
 
 ```bash
-python -m custom.server --host 127.0.0.1 --seed 42
+python -m custom_interface.server --host 127.0.0.1 --seed 42
 ```
 
 On macOS, the custom server prevents idle system sleep while it runs; the screen
@@ -98,14 +98,14 @@ disabled by default, and uses the centroid agents' default parameters.
 History is stored in this browser tab’s session storage, so it survives reloads
 and server restarts in the same tab. Closing the tab normally ends the session.
 If browser storage is unavailable or full, new history stays in memory only.
-Fonts are served locally; their licence is in `custom/viewer/source-sans-3-license.txt`.
-Register new automatic choices in `AUTOMATIC_AGENTS` in `custom/server.py`.
+Fonts are served locally; their licence is in `custom_interface/viewer/source-sans-3-license.txt`.
+Register new automatic choices in `AUTOMATIC_AGENTS` in `custom_interface/server.py`.
 Every agent implementation belongs in the shared `agents/` folder.
 
 ### Professor version
 
 ```bash
-python -m professor.server.server --host 127.0.0.1 --seed 42
+python -m professor_interface.server.server --host 127.0.0.1 --seed 42
 ```
 
 This serves the professor's original UI, including its original Start/Reset
@@ -137,6 +137,9 @@ to track the centroid. It holds within 0.5 cells of the mean to avoid oscillatio
 Shooting takes priority over movement because the server accepts one action at a
 time. The deterministic policy accepts `--seed` for launcher compatibility and
 has not yet been formally evaluated.
+
+The [baseline evaluation guide](tuning_evaluation/tuning_evaluation.md) covers tuning this agent
+and evaluating the supplied random agent on the shared held-out seeds.
 
 ## Centroid and proximity agent
 
@@ -175,7 +178,7 @@ boundaries; movement was not used as a selection criterion. The agent accepts `-
 for launcher compatibility but does not use randomness; the server seed still
 controls the game. The custom selector uses the defaults above.
 
-The [tuning procedure](tuning/centroid_tuning.md) explains how to search the
+The [tuning procedure](tuning_evaluation/tuning_evaluation.md) explains how to search the
 centroid parameters and evaluate the selected configuration.
 
 ## Game difficulty and wave progression
@@ -184,7 +187,7 @@ centroid parameters and evaluate the selected configuration.
 rate for development and all agent comparisons. The simulation step is 1/30
 second; the browser display refresh rate may differ.
 
-The professor's rules in `professor/server/logic.py` determine difficulty from
+The professor's rules in `professor_interface/server/logic.py` determine difficulty from
 wave **W** and current score **S**. Newly spawned diving aliens use:
 
 ```text
@@ -228,7 +231,7 @@ This shortcut is for debugging, not a substitute for a normal evaluation run.
 ## Why the versions behave differently
 
 Both versions use the professor's game rules, collisions, rewards, cooldowns,
-difficulty and simulation timing. `custom/server.py` subclasses the reference
+difficulty and simulation timing. `custom_interface/server.py` subclasses the reference
 server and serves its own viewer; it does not duplicate or replace game physics.
 Agents receive the original observation schema in either version.
 
@@ -260,10 +263,10 @@ are not guaranteed to have identical scores, even with the same seed.
 
 Earlier fixed-seed action replays compared game states and observations between
 both server classes. They do not establish end-to-end live score equivalence.
-The professor's original tests remain in `professor/tests/` and can be run with:
+The professor's original tests remain in `professor_interface/tests/` and can be run with:
 
 ```bash
-cd professor
+cd professor_interface
 python -m unittest discover -s tests -v
 ```
 
@@ -295,17 +298,20 @@ a baseline comparison or a verified full-game professor-server result.
   evaluations are complete.
 - **Complete a fair comparison:** evaluate the selected centroid agent, random
   agent and simple scripted baseline under the same game, 30 FPS, starting wave,
-  seeds and stopping rules. Use the held-out game seeds 5000–5099 for the final
-  comparison and record the random agent's own seed. Report score, waves cleared,
-  lives lost, mean and spread, capped runs and failures. The 200-wave cap and
-  200,000-tick safety limit are evaluation choices, not natural game-over results.
+  seeds and stopping rules. Preliminary results on seeds 5000–5099 exist for
+  all three agents; the simple-agent ranking was corrected after an initial run
+  exposed those seeds. Reserve a fresh shared held-out set for the final comparison
+  after agent and protocol decisions, and record the random agent's own seed.
+  Report score, waves cleared, lives lost, mean and spread, capped runs and failures.
+  The 200-wave cap and 200,000-tick limit are evaluation choices, not natural
+  game-over results. See [baseline results](tuning_evaluation/tuning_evaluation.md).
 - **Verify live-server reproducibility:** implement or agree on a way to stop at
   the cap using the unmodified professor server. Repeat selected seeded games
   through the real WebSocket connection, compare the outcomes and document any
   differences from the fast direct-logic runner. A short connection check passed;
   full-game matching has not been established.
-- **Preserve results and provenance:** the tuning JSON and earlier results under
-  `runs/` are local and Git-ignored. Decide which evidence to include in the
+- **Preserve results and provenance:** the tuning JSON and baseline results under
+  `tuning_evaluation/results/` are local and Git-ignored. Decide which evidence to include in the
   shared submission, and record code versions, dependencies, commands, seeds and
   parameters. The centroid defaults changed after tuning, so its current source
   hash differs from the hash saved with the tuning run.

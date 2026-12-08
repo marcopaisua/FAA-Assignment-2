@@ -25,11 +25,11 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["agents", "professor", "professor.server", "custom"]
+packages = ["agents", "professor_interface", "professor_interface.server", "custom_interface"]
 
 [tool.setuptools.package-data]
-"professor.server" = ["viewer/*"]
-custom = ["viewer/*"]
+"professor_interface.server" = ["viewer/*"]
+custom_interface = ["viewer/*"]
 
 [tool.basedpyright]
 typeCheckingMode = "standard"
@@ -40,7 +40,7 @@ exclude = [
     ".git",
     "venv",
     ".venv",
-    "professor"
+    "professor_interface"
 ]
 
 venvPath = "."
@@ -51,5 +51,5 @@ line-length = 120
 exclude = [
     "venv",
     ".venv",
-    "professor"
+    "professor_interface"
 ]

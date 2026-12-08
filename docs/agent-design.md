@@ -152,10 +152,9 @@ score at the cap was 24,889.1 (sample standard deviation 31.53; range 24,720–
 was repeated once and reproduced exactly by seed for score, waves cleared,
 lives lost, step count and ending under this headless method.
 
-Raw per-seed CSVs, source hashes and environment metadata are stored in the
-Git-ignored `runs/centroid-seeds-3000-3099-20261206-run1/` and `-repeat/`
-folders, together with a snapshot of the runner used for each check. Those
-ignored local artifacts are not included automatically when sharing the repository.
+The earlier check was recorded as two local runs with per-seed CSVs and runner
+snapshots. Those historical folders are not present in this checkout, so their
+raw records are not currently available here.
 
 This is a capped development check, not a proof of success on every seed or an
 unlimited run. Direct synchronous action/tick execution does not validate
@@ -179,10 +178,10 @@ was recorded but not used to select the winner. The previous default was
 alone do not establish an improvement over that baseline.
 
 Results and source hashes are in the Git-ignored local file
-`runs/centroid-tuning-20261207.json`. The agent defaults were changed after the
+`tuning_evaluation/results/centroid-tuning-20261207.json`. The agent defaults were changed after the
 run, so its current file hash differs from the recorded hash; the tested
 configurations were passed explicitly to the policy. See the [tuning
-procedure](../tuning/centroid_tuning.md). These are direct-logic results, not
+procedure](../tuning_evaluation/tuning_evaluation.md). These are direct-logic results, not
 verified live-server results.
 
 ## Evaluation and tuning to do

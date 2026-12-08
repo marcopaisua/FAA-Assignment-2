@@ -13,21 +13,19 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
-# Permit `python tuning/centroid_tuning.py` from the repository root.
+# Permit `python tuning_evaluation/centroid_tuning_evaluation.py` from the repository root.
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import numpy as np
 from agents.centroid_agent import choose_action
-from professor.server.logic import SpaceInvaders
+from professor_interface.server.logic import SpaceInvaders
 
 SHOOT_DISTANCES = (1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6)
 TOLERANCES = (0.3, 0.5, 0.7)
 WEIGHTS = (1.0, 2.0, 4.0, None)  # None means equal weights.
-INITIAL_SEEDS = tuple(range(4000, 4030))
-REFINEMENT_SEEDS = tuple(range(4100, 4130))
-FINAL_SEEDS = tuple(range(5000, 5100))
+from tuning_evaluation.common import INITIAL_SEEDS, REFINEMENT_SEEDS, FINAL_SEEDS, FPS, WAVE_CAP, MAX_STEPS
 
 
 def initial_grid():
@@ -54,7 +52,7 @@ def config_dict(config):
 
 
 def run_game(config, seed, wave_cap, max_steps):
-    game = SpaceInvaders(seed=seed, fps=30)
+    game = SpaceInvaders(seed=seed, fps=FPS)
     moves = shots = 0
     for step in range(1, max_steps + 1):
         state = game.get_state()
@@ -70,7 +68,7 @@ def run_game(config, seed, wave_cap, max_steps):
                 shots += 1
             else:
                 raise RuntimeError(f'Unexpected action {action}')
-        game.update(1 / 30)
+        game.update(1 / FPS)
         if game.game_over or game.wave >= wave_cap + 1:
             break
     ending = 'game_over' if game.game_over else 'wave_cap' if game.wave >= wave_cap + 1 else 'step_limit'
@@ -123,12 +121,12 @@ def main():
     args = parser.parse_args()
     if args.workers < 1:
         parser.error('--workers must be positive')
-    out = args.output or ROOT / 'runs' / f'centroid-tuning-{datetime.now().strftime("%Y%m%d-%H%M%S-%f")}.json'
+    out = args.output or ROOT / 'tuning_evaluation' / 'results' / f'centroid-tuning-evaluation-{datetime.now().strftime("%Y%m%d-%H%M%S-%f")}.json'
     if out.exists():
         parser.error(f'Output already exists: {out}')
     initial = initial_grid()
     initial_seeds, refinement_seeds, final_seeds = INITIAL_SEEDS, REFINEMENT_SEEDS, FINAL_SEEDS
-    cap, max_steps, finalists = 200, 200000, 5
+    cap, max_steps, finalists = WAVE_CAP, MAX_STEPS, 5
     if args.smoke:
         initial = [(1.2, 0.3, 1.0), (1.4, 0.5, None)]
         initial_seeds, refinement_seeds, final_seeds = (4000,), (4100,), (5000,)
@@ -142,10 +140,10 @@ def main():
         winner = refined[0]['configuration']
         winner_tuple = (winner['shoot_distance'], winner['centroid_tolerance'], winner['weight_offset'])
         final = evaluate_stage(pool, 'Held-out evaluation', [winner_tuple], final_seeds, cap, max_steps)[0]
-    files = ('tuning/centroid_tuning.py', 'agents/centroid_agent.py', 'professor/server/logic.py')
+    files = ('tuning_evaluation/centroid_tuning_evaluation.py', 'tuning_evaluation/common.py', 'agents/centroid_agent.py', 'professor_interface/server/logic.py')
     data = {'metadata': {'created_at': datetime.now().astimezone().isoformat(), 'smoke': args.smoke,
                          'method': 'direct reference game logic; one action then one 1/30 second tick; no websocket',
-                         'fps': 30, 'wave_cap_cleared': cap, 'max_steps': max_steps,
+                         'fps': FPS, 'wave_cap_cleared': cap, 'max_steps': max_steps,
                          'workers': args.workers, 'python': platform.python_version(), 'numpy': np.__version__,
                          'platform': platform.platform(), 'elapsed_seconds': time.monotonic()-start,
                          'sha256': {name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in files},
