@@ -241,6 +241,41 @@ Keep seeds, FPS, agent transport, logging and run budgets consistent across meth
 The UI and network connection use resources, and pausing changes timing. Runs
 through a real-time connection may produce different scores even with the same seed.
 
+### Project tests and server comparison
+
+From the repository root, with the virtual environment active:
+
+```bash
+# Agent, server and controlled-timing compatibility tests
+python -m unittest discover -s tests -v
+
+# Browser control tests
+node --test tests/browser_controls.test.cjs
+
+# Compare the same agent on both real-time servers
+python tests/compare_servers.py --agent centroid --seeds 1000 --waves 1
+```
+
+The compatibility tests run each current agent through both server classes with
+the same seed and one action per tick. They compare decisions, observations,
+full game state and final results until defeat or 200 cleared waves. They also
+check the professor's reference file hashes, collision rules, action limits,
+cooldowns, scoring, waves, timing and random-number generator state. These tests
+control the timing, so they do not prove that independent real-time runs match.
+
+`tests/compare_servers.py` starts both real servers and separate agent processes.
+For each seed, it compares score, waves cleared, lives lost and ending after the
+specified number of waves or game over. It reports differences and exits with
+code 1 if results differ. Use `--agent random` or `--agent simple_centroid` for
+other agents, and `--output path.json` to save a new result file. The centroid
+parameters can be set with `--shoot-distance`, `--centroid-tolerance` and, for
+the weighted agent, `--weight-offset` or `--equal-weight`.
+
+These comparisons run in real time: one wave can take tens of seconds, and 200
+waves can take roughly an hour. For a longer comparison, set `--waves 200` and
+increase `--timeout` (seconds). Matching results in a small check do not prove
+that all seeds or independently scheduled runs will match.
+
 The professor's original tests remain in `professor_interface/tests/` and can be run with:
 
 ```bash
