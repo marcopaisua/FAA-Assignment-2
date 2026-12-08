@@ -1,4 +1,4 @@
-"""Evaluate the professor's unchanged random baseline on held-out seeds."""
+"""Evaluate the professor's unchanged random baseline on development-check seeds."""
 import argparse
 import json
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
-from tuning_evaluation.common import FINAL_SEEDS, WAVE_CAP, MAX_STEPS, evaluate, metadata
+from tuning_evaluation.common import DEVELOPMENT_CHECK_SEEDS, WAVE_CAP, MAX_STEPS, evaluate, metadata
 
 
 def main():
@@ -25,14 +25,14 @@ def main():
     output=args.output or ROOT/'tuning_evaluation'/'results'/f'random-evaluation-{datetime.now().strftime("%Y%m%d-%H%M%S-%f")}.json'
     if output.exists():
         parser.error(f'Output already exists: {output}')
-    seeds=(5000,5001) if args.smoke else FINAL_SEEDS
+    seeds=DEVELOPMENT_CHECK_SEEDS[:2] if args.smoke else DEVELOPMENT_CHECK_SEEDS
     cap,limit=(1,5000) if args.smoke else (WAVE_CAP,MAX_STEPS)
     start=time.monotonic()
     print(f'Output after evaluation: {output}',flush=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        results=evaluate(pool,'Held-out evaluation','random',[{}],seeds,cap,limit)[0]
-    data={'metadata':metadata('random',{'held_out':seeds},cap,limit,args.workers,time.monotonic()-start,args.smoke,'tuning_evaluation/random_evaluation.py'),
-          'held_out':results}
+        results=evaluate(pool,'Development check','random',[{}],seeds,cap,limit)[0]
+    data={'metadata':metadata('random',{'development_check':seeds},cap,limit,args.workers,time.monotonic()-start,args.smoke,'tuning_evaluation/random_evaluation.py'),
+          'development_check':results}
     output.parent.mkdir(parents=True,exist_ok=True)
     with output.open('x') as stream:
         json.dump(data,stream,indent=2,allow_nan=False);stream.write('\n')

@@ -1,7 +1,8 @@
-# Custom version
+# Custom interface
 
-Redesigned viewer, browser keyboard input, agent selection, pause/resume and session history.
-The server subclasses `professor_interface.server.server.SpaceInvadersGameServer`; game physics are shared.
+The custom version adds a redesigned viewer, browser controls, agent selection,
+pause/resume and session history. Its server subclasses the professor's server
+and uses the shared game logic and agents.
 
 From the repository root, with the virtual environment active:
 
@@ -9,8 +10,9 @@ From the repository root, with the virtual environment active:
 python -m custom_interface.server --host 127.0.0.1 --seed 42
 ```
 
-Open <http://localhost:8765/>. Select Manual or a shared agent and press Play.
-Register new launchable agents in `AUTOMATIC_AGENTS` in `custom_interface/server.py`.
-Their implementation belongs in the shared `agents/` folder.
+Open <http://localhost:8765/>, select Manual or an agent, and press Play. Register
+new launchable agents in `AUTOMATIC_AGENTS` in `custom_interface/server.py`; put
+their implementations in `agents/`.
 
-Use the professor version without the browser for formal measurements. See the root README.
+See the [root README](../README.md) for controls, evaluation limitations and the
+professor version.

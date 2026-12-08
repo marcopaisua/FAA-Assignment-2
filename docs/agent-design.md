@@ -1,8 +1,8 @@
 # Centroid and proximity agent — design record
 
-This document records the current scripted agent, why its decisions were made,
-and what remains to be tested. The implementation is `agents/centroid_agent.py`.
-It is a hand-designed baseline, not a trained policy.
+This document explains the scripted centroid agent, its settings and what still
+needs testing. Its code is in `agents/centroid_agent.py`. The rules are written
+by hand; the agent does not learn during a game.
 
 ## Problem and observations
 
@@ -13,10 +13,9 @@ allows one action per decision. `valid_actions` indicates whether shooting is
 currently available and whether moves are legal. The server handles collisions,
 shooting cooldown, scoring and progression.
 
-The initial idea came from manual play: remain near the aliens' horizontal centre,
-and shoot at an approaching diver at close range. The working hypothesis is that
-a diver coming towards the ship can often be intercepted by a nearby shot. This is
-not a guarantee; no horizontal alignment test, prediction or dodging is used.
+The idea is to stay near the horizontal centre of the aliens and shoot when a
+diving alien gets close. This may intercept the alien, but it does not guarantee
+a hit. The agent does not check horizontal alignment, predict movement or dodge.
 
 ## Current decision order
 
@@ -28,15 +27,15 @@ not a guarantee; no horizontal alignment test, prediction or dodging is used.
    If it is within the tolerance, or the desired move is unavailable, do nothing.
    The agent does not shoot freely in any wave.
 
-Distance is Euclidean, in game grid units:
+Distance is the straight-line distance in game grid units:
 
 ```text
 d_i = sqrt((x_i - x_player)^2 + (y_i - y_player)^2)
 ```
 
-A diver triggers a shot when `d_i <= shoot_distance`. This deliberately uses
-proximity alone, including for sideways approaches. A collision is not guaranteed:
-the laser travels, the alien moves and the shot has a cooldown.
+The agent shoots when `d_i <= shoot_distance` and shooting is available. It uses
+only distance, even when the alien approaches from the side. A hit is not
+guaranteed: the laser takes time to travel, the alien moves, and shots have a cooldown.
 
 ## Height-weighted centroid
 
@@ -50,14 +49,15 @@ x_target = sum(w_i * x_i) / sum(w_i)
 
 A lower alien has greater influence over the horizontal target. The one-cell
 offset keeps weights finite while giving lower aliens greater influence.
-The player moves one grid cell per action. The selected 0.4-cell tolerance can
-cause back-and-forth movement near the midpoint between positions.
+The ship moves one grid cell per action. With the current tolerance of 0.4 cells,
+it can move back and forth when the target is near the midpoint between cells.
 
 ![Curves comparing height-based weights](figures/alien-height-weight-curves.png)
 
 *Figure 1. Example weighting curves normalised to 1 at height 2 so their shapes
-can be compared. Purple represents the previous offset 2; blue gives equal weight. The tuned offset 1 is not plotted. The
-pink curve emphasises low aliens more strongly, while orange is flatter. The plot
+can be compared. Purple represents offset 2; blue gives equal weight.
+The current offset 1 is not plotted. Pink emphasises low aliens more strongly,
+while orange is flatter. The plot
 clips the parts of the purple and pink curves above 1.6.*
 
 The figure illustrates the more general family:
@@ -72,57 +72,23 @@ equal weights. The plot normalises each curve by its weight at `h = 2`:
 `[(2 + c) / (h + c)]^p`. That scaling does not change the centroid because the
 same factor multiplies every alien's weight.
 
-**Scope of the improvement:** the ship deliberately holds position during a
-dive. Weighting therefore changes where it positions itself between attacks; it
-does not cause the ship to follow a diver during an attack. It is an unverified
-hypothesis that this positioning improves outcomes.
+The ship holds position during a dive, so weighting affects where it moves
+between attacks. Whether weighting improves results still needs to be tested.
 
 ## Current parameters
 
 | Parameter | Current value | Status |
 |---|---:|---|
-| Shooting distance | 1.9 cells | Selected by development tuning |
-| Centroid tolerance | 0.4 cells | Selected by tuning; increases oscillation |
-| Weight offset `c` | 1.0 cell | Selected by development tuning |
+| Shooting distance | 1.9 cells | Starting value; assess in the new search |
+| Centroid tolerance | 0.4 cells | Starting value; can cause oscillation |
+| Weight offset `c` | 1.0 cell | Starting value; assess in the new search |
 | Weight exponent `p` | 1 | Fixed; not tuned |
 
 `--shoot-distance` and `--centroid-tolerance` are configurable when launching the
-agent. The custom UI launches the defaults. The weight offset is configurable with `--weight-offset`; `--equal-weight` uses equal weights. The exponent is fixed at 1.
+agent. The custom UI launches the defaults. Use `--weight-offset` to set the
+offset or `--equal-weight` for equal weights. The exponent is fixed at 1.
 The policy itself is deterministic; its accepted `--seed` is for launcher
 compatibility. The game server's seed controls game randomness.
-
-## Decisions and observations
-
-- **Initial positioning:** use the average horizontal position of active aliens,
-  giving each equal weight. The user proposed this after manual play.
-- **Close-range defence:** shoot based on proximity rather than horizontal
-  alignment; the user observed that some angled divers are still hit at close range.
-- **Hold during attacks:** stop chasing the centroid while any alien dives. This
-  avoids moving the target while attempting a close-range interception. The game allows
-  multiple simultaneous divers in later waves, but actual overlap has not been verified.
-- **Free fire removed:** an earlier version fired without a diver in waves 1–3.
-  The user later chose to remove that behaviour from all waves, keeping shots
-  for nearby attackers. This change has not yet been benchmarked.
-- **Movement tolerance:** reduced from 0.5 to 0.3, then tried at 0.4; the user
-  observed jitter at 0.4 and chose 0.5 to cover the midpoint between grid cells.
-- **Weighted positioning:** replace the equal-weight centroid with inverse-height
-  weights so lower aliens influence the target more strongly. The `c = 2, p = 1`
-  choice is a starting point, not a tuned result.
-- **Thresholds:** a 3-cell shooting distance was used for initial development;
-  the selected value is 1.9. A threshold-dependent test
-  was removed at the user's request; other policy and boundary checks remain.
-- **Manual observation:** the user reported reaching wave 64 without losing a life
-  before the weighted formula was added. The exact run settings and raw logs were
-  not recorded here, and the run was interrupted when the Mac locked. Treat this as
-  an encouraging observation, not a verified benchmark or evidence for weighting.
-- **Later manual observation:** the user reported that the agent reached wave 101
-  without losing a life, then stopped the run with Reset. The run did not end in
-  game over. Its exact settings and raw logs are not recorded, so this is an
-  informal observation rather than a reproducible benchmark or confirmed automatic
-  cap result.
-- **Early smoke checks:** earlier fixed-step checks used different versions of the
-  policy and a small set of seeds. They were debugging checks, not comparable final
-  results. Those checks were not a formal evaluation; see the later headless development check.
 
 ## Simple scripted baseline
 
@@ -130,83 +96,29 @@ A separate `agents/simple_centroid_agent.py` baseline gives every active alien
 an equal weight and tracks their mean x position even during a dive. With no
 diver, it shoots whenever shooting is legal; during a dive, it shoots only
 when an attacker is within the weighted agent's default distance (currently
-1.9 cells). It continues tracking during attacks, including while waiting to
-shoot. A 0.5-cell deadband prevents jitter, and shooting takes priority over
-movement. This replaces the earlier version that fired freely during dives;
-the user observed that version lost quickly. This compares several differences,
-not weighting alone. Neither version has been formally benchmarked.
+1.9 cells). It continues tracking during attacks, including while waiting to shoot. It stops
+moving within 0.5 cells of the target, and shooting takes priority over moving.
+The two policies differ in several ways, so a comparison cannot show the effect
+of weighting alone.
 
-## 100-seed headless development check
+## Tuning
 
-The current weighted centroid policy was evaluated on game seeds 3000–3099,
-starting each game at wave 1 and using its default 1.9-cell shooting distance
-and 0.5-cell movement tolerance. A separate runner used the professor's
-unmodified `SpaceInvaders` game logic, applying one agent action then advancing
-one 1/30-second tick. Games stopped at 100 waves cleared (start of wave 101),
-game over, or a 120,000-tick safety limit; all outcomes were recorded.
+The current parameters are starting values. The [tuning guide](../tuning_evaluation/tuning_evaluation.md)
+explains the search, evaluation method and seeds. A tolerance of 0.4 can cause
+back-and-forth movement near cell boundaries.
 
-All 100 runs reached the 100-wave cap: 87 lost no lives, 12 lost one and one
-(seed 3030) lost two. None ended in game over or hit the safety limit. Mean
-score at the cap was 24,889.1 (sample standard deviation 31.53; range 24,720–
-24,900); mean lives lost was 0.14 (sample standard deviation 0.38). Every run
-was repeated once and reproduced exactly by seed for score, waves cleared,
-lives lost, step count and ending under this headless method.
+## Remaining evaluation
 
-The earlier check was recorded as two local runs with per-seed CSVs and runner
-snapshots. Those historical folders are not present in this checkout, so their
-raw records are not currently available here.
+- Compare the selected agent with the random and simple scripted baselines
+  using the same seeds, game, timing and stopping rule. Report score, waves,
+  lives lost and spread; identify cap hits, defeats and safety-limit hits.
+- Use the reserved common final game seeds 2000–2099 only after agent and
+  protocol decisions. Verify the final seeds have not influenced those decisions.
+- Repeat selected games through the professor's real-time server and normal
+  agent connection. Check reproducibility and report differences from the fast
+  direct-logic runner. The server does not yet enforce the 200-wave cap.
+- Analyse missed shots, cooldowns, overlapping divers and whether weighting
+  helps. The custom starting-wave shortcut is not equivalent to reaching that
+  wave naturally because score and checkpoint begin at zero.
 
-This is a capped development check, not a proof of success on every seed or an
-unlimited run. Direct synchronous action/tick execution does not validate
-real-time WebSocket scheduling or end-to-end live reproducibility. A formal
-baseline comparison and reference-server evaluation are still needed.
-
-## 200-wave tuning and held-out check
-
-A two-stage grid selected shooting distance 1.9, tolerance 0.4 and weight offset
-1.0 using development seeds 4000–4029 and 4100–4129. On held-out seeds
-5000–5099, all 100 direct-logic games cleared 200 waves: 78 lost no lives, 20
-lost one and two lost two. Mean lives lost was 0.24 (sample SD 0.474), mean
-score 49,879.5 (sample SD 40.96), and mean steps 93,403.93 (sample SD 14.89).
-No game ended in defeat or hit the 200,000-tick safety limit.
-
-The 0.4 tolerance causes substantially more movement than 0.5: on the same
-30 refinement seeds with distance 1.9 and offset 1, the means were 15,015 and
-6,583 moves, and mean lives lost were 0.167 and 0.267 respectively. Movement
-was recorded but not used to select the winner. The previous default was
-1.9/0.5/2; it was not evaluated on the held-out seeds, so the tuning results
-alone do not establish an improvement over that baseline.
-
-Results and source hashes are in the Git-ignored local file
-`tuning_evaluation/results/centroid-tuning-20261207.json`. The agent defaults were changed after the
-run, so its current file hash differs from the recorded hash; the tested
-configurations were passed explicitly to the policy. See the [tuning
-procedure](../tuning_evaluation/tuning_evaluation.md). These are direct-logic results, not
-verified live-server results.
-
-## Evaluation and tuning to do
-
-Compare the current weighted policy with the previous equal-weight policy and the
-supplied random agent under the same protocol. The brief asks for score, waves
-cleared and lives lost over multiple seeds, including spread. The agreed cap is 200 waves cleared (stop at the beginning of wave 201 for a
-normal wave-1 start). Record score, waves cleared, lives lost, and whether each
-run reached the cap or ended by game over. Report the number of capped runs with
-aggregate results. Seed count and metric summaries still need to be chosen.
-
-The formal cap has not yet been implemented in a professor-server evaluation
-runner. The optional custom UI cap is for interactive testing.
-
-Compare the selected agent with random and simple scripted baselines on the
-same held-out seeds and protocol. Also analyse missed shots,
-attacks during cooldown, multiple divers and whether weighted positioning helps.
-
-Use the professor server without a viewer for formal runs, at the agreed default
-30 FPS (simulation step 1/30 second), with the same
-agent transport and stopping rule for each method. Record game and agent seeds,
-environment, code revision and parameter values. Real-time WebSocket scheduling
-can affect action timing, so reproducibility must be measured, not assumed. The
-custom starting-wave control is a debugging shortcut: score and checkpoint begin
-at zero, unlike a normal run reaching that wave.
-
-The assignment also permits learning or optimisation methods as a main approach.
-Whether to extend this scripted controller with one is still undecided.
+See the [README](../README.md#remaining-work) for the full assignment checklist.

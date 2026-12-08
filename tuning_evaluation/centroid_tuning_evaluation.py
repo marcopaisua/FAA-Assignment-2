@@ -1,4 +1,4 @@
-"""Tune the centroid controller with paired development seeds and held-out evaluation."""
+"""Tune the centroid controller with paired development seeds and a separate development check."""
 import argparse
 import hashlib
 import itertools
@@ -25,7 +25,7 @@ from professor_interface.server.logic import SpaceInvaders
 SHOOT_DISTANCES = (1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6)
 TOLERANCES = (0.3, 0.5, 0.7)
 WEIGHTS = (1.0, 2.0, 4.0, None)  # None means equal weights.
-from tuning_evaluation.common import INITIAL_SEEDS, REFINEMENT_SEEDS, FINAL_SEEDS, FPS, WAVE_CAP, MAX_STEPS
+from tuning_evaluation.common import INITIAL_SEEDS, REFINEMENT_SEEDS, DEVELOPMENT_CHECK_SEEDS, FPS, WAVE_CAP, MAX_STEPS
 
 
 def initial_grid():
@@ -125,11 +125,11 @@ def main():
     if out.exists():
         parser.error(f'Output already exists: {out}')
     initial = initial_grid()
-    initial_seeds, refinement_seeds, final_seeds = INITIAL_SEEDS, REFINEMENT_SEEDS, FINAL_SEEDS
+    initial_seeds, refinement_seeds, check_seeds = INITIAL_SEEDS, REFINEMENT_SEEDS, DEVELOPMENT_CHECK_SEEDS
     cap, max_steps, finalists = WAVE_CAP, MAX_STEPS, 5
     if args.smoke:
         initial = [(1.2, 0.3, 1.0), (1.4, 0.5, None)]
-        initial_seeds, refinement_seeds, final_seeds = (4000,), (4100,), (5000,)
+        initial_seeds, refinement_seeds, check_seeds = INITIAL_SEEDS[:1], REFINEMENT_SEEDS[:1], DEVELOPMENT_CHECK_SEEDS[:1]
         cap, max_steps, finalists = 1, 5000, 1
     start = time.monotonic()
     print(f'Output after all stages: {out}', flush=True)
@@ -139,7 +139,7 @@ def main():
         refined = evaluate_stage(pool, 'Refinement', refinement_grid(top), refinement_seeds, cap, max_steps)
         winner = refined[0]['configuration']
         winner_tuple = (winner['shoot_distance'], winner['centroid_tolerance'], winner['weight_offset'])
-        final = evaluate_stage(pool, 'Held-out evaluation', [winner_tuple], final_seeds, cap, max_steps)[0]
+        final = evaluate_stage(pool, 'Development check', [winner_tuple], check_seeds, cap, max_steps)[0]
     files = ('tuning_evaluation/centroid_tuning_evaluation.py', 'tuning_evaluation/common.py', 'agents/centroid_agent.py', 'professor_interface/server/logic.py')
     data = {'metadata': {'created_at': datetime.now().astimezone().isoformat(), 'smoke': args.smoke,
                          'method': 'direct reference game logic; one action then one 1/30 second tick; no websocket',
@@ -147,10 +147,10 @@ def main():
                          'workers': args.workers, 'python': platform.python_version(), 'numpy': np.__version__,
                          'platform': platform.platform(), 'elapsed_seconds': time.monotonic()-start,
                          'sha256': {name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in files},
-                         'seed_sets': {'initial': initial_seeds, 'refinement': refinement_seeds, 'held_out': final_seeds},
+                         'seed_sets': {'initial': initial_seeds, 'refinement': refinement_seeds, 'development_check': check_seeds},
                          'ranking': 'highest cap rate; lowest mean lives lost; lowest mean ticks among capped games; configuration order breaks exact ties'},
             'initial': first, 'selected_for_refinement': [config_dict(c) for c in top],
-            'refinement': refined, 'best_configuration': winner, 'held_out': final}
+            'refinement': refined, 'best_configuration': winner, 'development_check': final}
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open('x') as stream:
         json.dump(data, stream, indent=2, allow_nan=False)

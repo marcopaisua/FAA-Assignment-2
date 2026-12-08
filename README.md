@@ -12,20 +12,11 @@ A formal evaluation and baseline comparison remain to be completed.
 .
 ├── Assignment Brief.pdf
 ├── agents/          # One shared copy of all agent code
-├── professor_interface/       # Original game server, original UI and reference files
-│   ├── server/      # Original game logic, server and viewer
-│   ├── tests/       # Original professor tests
-│   ├── assets/      # Original README logo
-│   ├── README.md    # Unchanged professor instructions
-│   ├── RUNNING.md   # Run instructions for our folder layout
-│   ├── LICENSE
-│   └── pyproject.toml  # Unchanged reference packaging file
-├── custom_interface/          # Our browser controls and redesigned UI
-│   ├── server.py
-│   └── viewer/
-├── docs/            # Centroid design and evaluation record
-├── tuning_evaluation/ # Agent tuning, evaluation and local results
-├── pyproject.toml   # Install both versions and the shared agents together
+├── professor_interface/  # Reference server, original viewer and tests
+├── custom_interface/     # Custom server and browser UI
+├── docs/                 # Agent design and decisions
+├── tuning_evaluation/    # Evaluation scripts, guide and local results
+├── pyproject.toml        # Shared project installation
 ├── .gitignore
 └── .editorconfig
 ```
@@ -44,11 +35,8 @@ source .venv/bin/activate
 python -m pip install -e .
 ```
 
-If the old layout was already installed with `pip install -e ./template`, run
-`python -m pip install -e .` once in the existing environment to update the paths.
-Install from the root, rather than from the reference packaging file in `professor_interface/`.
-Dependencies are declared in the root `pyproject.toml`; pin the verified environment
-before formal experiments.
+Install from the repository root. Dependencies are declared in the root
+`pyproject.toml`; record the environment used for final experiments.
 
 ## Choose a version
 
@@ -73,22 +61,20 @@ Select **Manual** or an automatic agent, then press **Play**.
 - Automatic: launches the shared agent's normal Python entry point in a separate
   process over the standard WebSocket connection. With a server seed, that same
   seed is passed to the agent.
-- Wave cap: off means unlimited. Enable it and enter how many waves to clear
-  during this run (the suggested testing cap is 100). Reaching it ends the run
-  and preserves its results.
-- Starting wave: off means wave 1. Enable it and enter an integer from 1–99;
-  Reset returns to that
-  selected wave. Score and checkpoint start at zero, so this is a testing shortcut,
-  not the same difficulty state as naturally reaching that wave.
+- Wave cap: off means unlimited. Enable it and enter how many waves to clear.
+  The input initially shows 100; enter **200** to match the evaluation cap.
+  Reaching it ends the run and preserves its results.
+- Starting wave: off means wave 1. Enable it and enter a value from 1–99.
+  Reset returns to that wave. Score and checkpoint start at zero, so this shortcut
+  does not reproduce the difficulty state of naturally reaching the same wave.
 - Pause game / Resume game: freeze and continue the current board and run. The
   selector stays locked; only Resume and Reset are enabled while paused.
 - Reset: record the run in session history and restore the initial board.
 
-The missile tip is drawn at the actual projectile position, with a tail towards the launch point.
-Ship and alien rings each show a 0.4-cell radius: their overlap illustrates the
-0.8-cell ship/alien collision threshold. Only diving aliens can hit the ship.
-Laser/alien collisions use a separate 0.8-cell distance from the missile tip to
-the alien centre, so the alien ring alone does not represent that hit threshold.
+The missile tip shows the projectile's position. The ship and alien rings each
+have a radius of 0.4 cells; their overlap shows the 0.8-cell collision distance.
+Only diving aliens can hit the ship. A laser hits an alien when the missile tip
+is within 0.8 cells of its centre; the alien ring alone does not show that distance.
 Use **Show agent overlay** to inspect either centroid agent’s target, movement
 tolerance and shooting-distance circle during a custom-launched run. Manual and
 Random modes show their controls or decision rule and available-action count;
@@ -139,14 +125,12 @@ time. The deterministic policy accepts `--seed` for launcher compatibility and
 has not yet been formally evaluated.
 
 The [baseline evaluation guide](tuning_evaluation/tuning_evaluation.md) covers tuning this agent
-and evaluating the supplied random agent on the shared held-out seeds.
+and evaluating the supplied random agent on the shared development-check seeds.
 
 ## Centroid and proximity agent
 
-For the policy, tuning results, decision history and evaluation plans, see
-[Agent design and decisions](docs/agent-design.md). A separate 100-seed
-headless development check reached the 100-wave cap in all runs; see that record
-for lives lost, reproducibility and the distinction from real-time evaluation.
+The [design record](docs/agent-design.md) covers the policy and its current
+starting parameters. Fresh tuning and evaluation are still required.
 
 Select **Centroid agent** in the custom UI and press Play, or run the same shared
 agent against either server from the repository root:
@@ -166,20 +150,20 @@ The action priorities are:
    prevents extreme weights near the ship. Idle within **0.4 cells** of that
    centroid, or if movement is unavailable. The agent does not shoot freely.
 
-There is no dodging, prediction, learning or random action selection. The defaults
-were selected by the documented development tuning search. Parameters can be configured:
+The policy has no dodging, prediction or random action selection. Its starting
+parameters can be configured:
 
 ```bash
 python -m agents.centroid_agent --shoot-distance 2 --centroid-tolerance 0.5
 ```
 
-The tuned 0.4-cell tolerance can cause back-and-forth movement near cell
+The 0.4-cell tolerance can cause back-and-forth movement near cell
 boundaries; movement was not used as a selection criterion. The agent accepts `--seed`
 for launcher compatibility but does not use randomness; the server seed still
 controls the game. The custom selector uses the defaults above.
 
-The [tuning procedure](tuning_evaluation/tuning_evaluation.md) explains how to search the
-centroid parameters and evaluate the selected configuration.
+The [tuning and evaluation guide](tuning_evaluation/tuning_evaluation.md) defines
+shared training, development and final seed ranges and explains each search.
 
 ## Game difficulty and wave progression
 
@@ -218,15 +202,14 @@ maximum during wave 4. Penalties and score changes mean those earlier milestones
 are not unconditional. Once the caps are reached, the corresponding settings do
 not continue increasing; individual enemy movements and dive choices still vary.
 
-The configured diver count is an **upper bound**, not proof that dives overlap.
-A diver may finish or be shot before the next dive begins; whether simultaneous
-dives actually occur under current timing has not been verified.
+The maximum diver count is a limit, not proof that several aliens actually dive
+at once. A dive may finish before the next one starts; overlap has not been verified.
 
-The custom starting-wave shortcut sets the selected wave but starts score and
-checkpoint at zero. Thus starting directly at wave 5 does not reproduce the
-score-dependent difficulty of naturally reaching it. At zero score, the interval
-is guaranteed to reach its minimum by wave 11 and speed its maximum by wave 13.
-This shortcut is for debugging, not a substitute for a normal evaluation run.
+The starting-wave shortcut sets the wave but starts the score and checkpoint at
+zero. For example, starting at wave 5 is not the same as reaching it normally:
+some difficulty settings also depend on score. Starting with zero score, the
+interval reaches its minimum by wave 11 and speed its maximum by wave 13. Use
+this shortcut for testing, not as a substitute for a normal evaluation run.
 
 ## Why the versions behave differently
 
@@ -243,26 +226,21 @@ pause/resume and keeps page-session history. These convenience lifecycle changes
 apply only to the custom server. Its automatic agent runs through the same shared
 Python module and WebSocket protocol as a separately launched agent.
 
-## Evaluation isolation and checks
+## Evaluation and checks
 
 The agreed testing cap is **200 waves cleared**: for a run starting in
 wave 1, stop as wave 201 begins. Report score, waves cleared and lives lost for
-each run and label whether it reached the cap or ended by game over. A capped
-run is not a game-over result; report the number of capped runs alongside any
-aggregate metrics. Manual runs remain unlimited by default.
+each run and label whether it reached the cap or ended by game over. A game stopped at the cap is not a defeat; report how many games reached it
+alongside the summary metrics. Manual runs remain unlimited by default.
 
-The custom UI cap is an interactive convenience, not the formal evaluation
-harness. A formal professor-server runner enforcing this cap remains to be built.
-
+The custom UI cap is an interactive convenience. A professor-server runner
+that enforces the cap remains to be built.
 
 Use the professor version **without opening the browser** for formal measurements.
 Keep seeds, FPS, agent transport, logging and run budgets consistent across methods.
-The UI and real-time networking consume resources; interactive timing and paused
-runs are not formal benchmark evidence. Independently scheduled WebSocket runs
-are not guaranteed to have identical scores, even with the same seed.
+The UI and network connection use resources, and pausing changes timing. Runs
+through a real-time connection may produce different scores even with the same seed.
 
-Earlier fixed-seed action replays compared game states and observations between
-both server classes. They do not establish end-to-end live score equivalence.
 The professor's original tests remain in `professor_interface/tests/` and can be run with:
 
 ```bash
@@ -284,24 +262,17 @@ python -m unittest discover -s tests -v
 
 ## Remaining work
 
-The weighted centroid agent has been tuned. Its direct-game development search
-and held-out check reached the 200-wave cap on all 100 held-out seeds, with
-some lives lost; see [the design record](docs/agent-design.md). This is not yet
-a baseline comparison or a verified full-game professor-server result.
+The weighted centroid agent is implemented. Fresh tuning, a baseline comparison
+and a full-game professor-server reproducibility check remain to be completed.
 
 - **Develop the next agent:** build an imitation-learning agent based on the
-  tuned centroid agent. Define its observations, training data and model before
+  centroid agent. Define its observations, training data and model before
   implementation; keep the supplied random and simple scripted agents as baselines.
-- **Tune and evaluate the agents:** use development seeds for training and tuning,
-  then evaluate all selected agents under the shared held-out protocol below.
-- **Complete the report:** analyse the results and trade-offs after the agent
-  evaluations are complete.
-- **Complete a fair comparison:** evaluate the selected centroid agent, random
-  agent and simple scripted baseline under the same game, 30 FPS, starting wave,
-  seeds and stopping rules. Preliminary results on seeds 5000–5099 exist for
-  all three agents; the simple-agent ranking was corrected after an initial run
-  exposed those seeds. Reserve a fresh shared held-out set for the final comparison
-  after agent and protocol decisions, and record the random agent's own seed.
+- **Complete a fair comparison:** evaluate all selected agents, including the
+  random and simple scripted baselines, under the same game, 30 FPS, starting
+  wave, seeds and stopping rules. Reserve game seeds 2000–2099 for the final
+  comparison after agent and protocol decisions, and record the random agent's
+  own seed. Verify the final seeds have not influenced model or protocol choices.
   Report score, waves cleared, lives lost, mean and spread, capped runs and failures.
   The 200-wave cap and 200,000-tick limit are evaluation choices, not natural
   game-over results. See [baseline results](tuning_evaluation/tuning_evaluation.md).
@@ -310,11 +281,9 @@ a baseline comparison or a verified full-game professor-server result.
   through the real WebSocket connection, compare the outcomes and document any
   differences from the fast direct-logic runner. A short connection check passed;
   full-game matching has not been established.
-- **Preserve results and provenance:** the tuning JSON and baseline results under
-  `tuning_evaluation/results/` are local and Git-ignored. Decide which evidence to include in the
-  shared submission, and record code versions, dependencies, commands, seeds and
-  parameters. The centroid defaults changed after tuning, so its current source
-  hash differs from the hash saved with the tuning run.
+- **Keep the results:** files under `tuning_evaluation/results/` are local and
+  Git-ignored. Decide which files to include in the submission. Record the code
+  version, dependencies, commands, seeds and parameters used.
 - **Finish the README/report:** complete group identification and topic-email
   status; explain the problem, observations, approach, optimisation, search space,
   protocol and separation of tuning and evaluation seeds. Add the final comparison

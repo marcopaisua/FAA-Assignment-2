@@ -14,9 +14,14 @@ from agents.simple_centroid_agent import choose_action
 from professor_interface.server.logic import SpaceInvaders
 
 ROOT = Path(__file__).resolve().parents[1]
-INITIAL_SEEDS = tuple(range(4000, 4030))
-REFINEMENT_SEEDS = tuple(range(4100, 4130))
-FINAL_SEEDS = tuple(range(5000, 5100))
+# Three non-overlapping groups; the final comparison uses the first 100 final seeds.
+TRAINING_SEEDS = tuple(range(0, 1000))
+DEVELOPMENT_SEEDS = tuple(range(1000, 2000))
+FINAL_SEEDS = tuple(range(2000, 3000))
+FINAL_COMPARISON_SEEDS = FINAL_SEEDS[:100]
+INITIAL_SEEDS = tuple(range(1000, 1030))
+REFINEMENT_SEEDS = tuple(range(1100, 1130))
+DEVELOPMENT_CHECK_SEEDS = tuple(range(1500, 1600))
 FPS, WAVE_CAP, MAX_STEPS = 30, 200, 200000
 
 

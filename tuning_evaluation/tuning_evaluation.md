@@ -1,144 +1,134 @@
 # Tuning and evaluation
 
-## Weighted centroid agent
+These scripts test the agents using the professor's game logic. They run games
+faster than real time without starting the server or opening the browser. The
+results help us develop the agents; the final comparison and full-game checks
+on the professor's server are still to be done.
 
-Run from the repository root after activating the project environment:
+## Run the scripts
+
+From the repository root, activate the virtual environment and run:
 
 ```bash
+# Weighted centroid: tune and evaluate the selected configuration
 caffeinate -i python tuning_evaluation/centroid_tuning_evaluation.py --workers 4
-```
 
-This produces one new JSON file in `tuning_evaluation/results/` after all stages finish. Existing
-files are not overwritten. An interrupted or failed run does not save partial
-results and must be restarted. `--output path.json` chooses a new destination;
-`--smoke` tests the workflow with tiny budgets and is not an evaluation.
-
-### Procedure
-
-The initial Cartesian grid is shooting distance 1.2 to 2.6 in steps of 0.2,
-movement tolerance 0.3, 0.5 or 0.7, and height offset 1, 2 or 4 or equal
-weights: 96 configurations. Each plays one game on each seed 4000–4029.
-The current 1.9 default is not separately evaluated.
-
-The five best configurations are expanded with shooting distance and tolerance
-at the selected value and ±0.1; weighting is held fixed. Invalid and duplicate
-configurations are removed. Each candidate plays seeds 4100–4129. The original
-five configurations are included. Only the best refinement candidate is tested
-on the held-out seeds 5000–5099. Held-out results do not affect selection.
-
-Each ranking prioritises (1) highest fraction reaching 200 cleared waves,
-(2) lowest mean lives lost over all games, then (3) lowest mean ticks among
-capped games. If none reach the cap, the third criterion ties. Exact ties are
-resolved by ascending shooting distance, tolerance and weight offset, with equal
-weights before numeric offsets. Results include all games, capped and failed
-counts, no-loss counts, means, sample standard deviations, minima and maxima for
-score, waves, lives lost, ticks, moves and shots, and capped-game mean ticks.
-
-Each game starts at wave 1 and stops at game over, 200 waves cleared (start of
-wave 201), or 200,000 ticks; the ending is recorded. An action is applied before
-one 1/30-second tick of the unmodified professor game logic. This headless
-synchronous method uses neither the actual server nor WebSockets. The same seed
-means the same initial randomness, not necessarily identical later events for
-different policies. To assess the assignment's reproducibility requirement,
-repeat selected games on the professor server with normal agent connections and
-report any differences; the final baseline comparison must use the same seeds,
-method and stopping rule for all agents. This script evaluates only the selected
-centroid configuration in the held-out stage.
-
-Each result contains the seed lists, parameters, source hashes and environment
-metadata. Source code is not embedded. These are development and held-out
-results under the stated method; report uncertainty, cap hits and failures.
-
-## Simple centroid and random baselines
-
-Run from the repository root with the project environment active:
-
-```bash
+# Simple centroid: tune and evaluate the selected configuration
 caffeinate -i python tuning_evaluation/simple_centroid_tuning_evaluation.py --workers 4
+
+# Supplied random agent: evaluate only
 caffeinate -i python tuning_evaluation/random_evaluation.py --workers 4
 ```
 
-Each command writes one new JSON file in `tuning_evaluation/results/` after completion, refuses to
-overwrite an existing path and shows per-stage progress. `--output path.json`
-chooses a file, and `--smoke` runs a tiny workflow check, not an evaluation.
-An interrupted run does not save partial results. The `tuning_evaluation/results/` directory is
-Git-ignored, so explicitly preserve results needed for the report or submission.
+`caffeinate -i` prevents idle system sleep on macOS while a command runs; omit it
+on other systems. Each command:
 
-### Simple centroid agent
+- Runs several games at once and shows progress.
+- Writes one new JSON file in `tuning_evaluation/results/` **after completion**;
+  it does not overwrite existing files. If interrupted, the run must restart.
+- Accepts `--output path.json` for a new destination and `--smoke` for a small
+  workflow check. Smoke results are not an evaluation.
 
-This baseline tracks the unweighted centroid, moves even during a dive, shoots
+Git ignores the results folder, so its files are not included in commits. Keep
+the files needed for the report and submission. Each result records the source
+files and their hashes so we can identify the code used.
+
+## Shared protocol and seed policy
+
+A seed is a number that controls the game's randomness. Different seeds give us
+different games. Use the same game seeds when comparing agents. If an agent also
+uses randomness, record its seed too.
+
+`common.py` defines three separate seed groups:
+
+| Group | Game seeds | Purpose |
+|---|---|---|
+| **Training** | 0–999 | Games or demonstrations for a future learned agent |
+| **Development** | 1000–1999 | Tune settings and make decisions; never use as the final test |
+| **Final evaluation** | 2000–2999 | Reserved for final comparison after decisions are fixed |
+
+The tuning scripts use 1000–1029 for the first search, 1100–1129 for the second
+search and 1500–1599 to check the selected settings. All are development seeds.
+We plan to compare the finished agents on 2000–2099 for the final report.
+Both checks use different games from tuning. We can make changes based on the
+development check; final results are for reporting the finished agents.
+
+The random agent has its own random-number generator. For each game, the script
+uses the same seed number for the game and the agent and records both. They are
+separate generators; using the same number does not prove their random streams
+are independent. Record any other random seeds used by future learned agents.
+
+The scripts stop after the development check; **they do not run the final seeds**.
+A separate final evaluation still needs to be added. If final results lead us to
+change an agent, use a fresh final set to assess the revised agent. Seed 42 in
+play commands is just an example. The professor's original tests use their own
+seeds and are not part of the evaluation.
+
+All three scripts start at wave 1 and use the unchanged game logic. They apply
+one action, then advance the game by one tick (1/30 second). A game stops when
+the player loses, clears 200 waves or reaches 200,000 ticks. `common.py` runs
+and summarises games for the simple and random agents. The weighted agent has
+its own runner using the same settings.
+
+For each game, the results include its seed, ending, score, waves cleared,
+lives lost, ticks, moves and shots. The summaries include averages, sample
+standard deviations, ranges and counts, plus the settings and environment used.
+
+The same seed starts the game with the same random state, but different actions
+can lead to different events. The server and agent also run independently, so
+real-time connection timing may change results. Repeat selected games through
+the professor's server and report any differences from these fast runs.
+
+## Weighted centroid
+
+The agent holds during dives, shoots nearby divers and otherwise follows the
+height-weighted alien centroid. Current defaults are shooting distance 1.9,
+tolerance 0.4 and weight offset 1. See the [design record](../docs/agent-design.md).
+
+1. Test 96 combinations: shooting distance 1.2–2.6 in steps of 0.2; movement
+   tolerance 0.3, 0.5 or 0.7; weight offset 1, 2 or 4, or equal weights. The
+   current 1.9 distance is not separately included in this initial grid.
+2. Refine the five best: test distance and tolerance at each selected value and
+   ±0.1 while retaining its weight choice. Remove invalid and duplicate combinations.
+3. Evaluate only the best refined configuration on the development-check seeds.
+
+Rank configurations by: (1) the highest percentage reaching the cap, (2) the
+fewest lives lost on average, then (3) the fewest ticks on average among games
+that reached the cap. If none reach the cap, the third measure is tied. Break
+remaining ties by lower distance, tolerance and weight offset, in that order;
+equal weighting comes before numeric offsets.
+
+The current starting values are **1.9 / 0.4 / 1**. A new search will evaluate
+the parameter grid under the seed policy above.
+
+## Simple centroid
+
+This baseline tracks the unweighted centroid, moves even during dives, shoots
 when no alien dives and shoots only nearby divers during attacks. Shooting has
-priority over movement. Its original defaults are a shooting distance of 1.9
-and movement tolerance of 0.5 cells. They remain unchanged by the script.
+priority over movement. Its unchanged defaults are distance 1.9 and tolerance 0.5.
 
-The initial grid uses distances 1.2–2.6 in steps of 0.2 and tolerances
-0.3, 0.5 and 0.7: 24 configurations, each evaluated on game seeds 4000–4029.
-The best five are refined with distance and tolerance offsets of -0.1, 0, and
-+0.1, with invalid and duplicate combinations removed. Each refinement candidate
-is evaluated on seeds 4100–4129. Only the best refinement candidate is evaluated
-on the held-out seeds 5000–5099; those results do not affect selection.
+1. Test 24 combinations: shooting distance 1.2–2.6 in steps of 0.2 and tolerance
+   0.3, 0.5 or 0.7.
+2. Refine the top five with distance and tolerance offsets of -0.1, 0 and +0.1;
+   remove invalid and duplicate combinations.
+3. Evaluate only the best refined configuration on the development-check seeds.
 
-Rank configurations by highest fraction reaching the cap, then highest mean
-waves cleared, lowest mean lives lost, highest mean score, and finally lowest
-mean ticks among capped games. Waves and score distinguish configurations when
-none reaches the cap and all lose three lives. Exact ties favour the lower
-shooting distance, then lower tolerance. A game that hits the step limit
-is not counted as capped. The JSON includes every game, selection decisions and
-summary statistics. To use the selected settings through the normal agent, pass
-`--shoot-distance` and `--centroid-tolerance` to `python -m agents.simple_centroid_agent`.
-The custom UI uses the original defaults.
+Rank configurations by: (1) the highest percentage reaching the cap, (2) the
+most waves cleared on average, (3) the fewest lives lost on average, (4) the
+highest average score, then (5) the fewest ticks on average among games that
+reached the cap. Break remaining ties by lower distance, then lower tolerance.
+Waves and score help distinguish agents that lose before reaching the cap.
 
-### Random agent
+The script reports its selected configuration without changing the agent's
+current defaults. To run a chosen configuration, pass `--shoot-distance` and
+`--centroid-tolerance` to `python -m agents.simple_centroid_agent`. The custom
+UI uses the defaults.
 
-The supplied random agent has no behaviour parameters to tune. Its random seed
-is a reproducibility setting, not a parameter selected for performance. The
-script evaluates it on game seeds 5000–5099. For each game, the agent's NumPy
-random generator is also seeded with that game's seed; both seeds are recorded.
-It invokes the supplied `DummyAgent.deliberate` method, including its fallback,
-without changing the original agent.
+## Random baseline
 
-## Shared protocol and common code
+The supplied random agent has **no behaviour parameters to tune**. The script
+calls its original `DummyAgent.deliberate` method. For each game, the agent's
+NumPy random generator is seeded with the game seed; both seeds are recorded.
 
-`common.py` defines the shared seed sets, FPS, wave cap and tick limit. It also
-provides game execution, summaries and metadata for the two baseline scripts.
-The weighted-centroid script uses the same shared constants and its own runner.
-
-All three scripts use the unmodified professor's game logic, start at wave 1, use
-one agent action followed by a 1/30-second tick, and stop on game over, 200
-waves cleared (at wave 201), or 200,000 ticks. This matches the weighted
-centroid tuning runner's synchronous direct-logic method. Game-over, cap and
-step-limit outcomes are recorded separately. Results include score, waves,
-lives lost, ticks, moves and shots, with sample standard deviations, ranges,
-source hashes, seeds and environment. The same game seed supplies the same
-initial random state, but different actions can change later events.
-
-These are not full real-time professor-server evaluations. Verify selected
-runs and reproducibility with the professor's server and normal WebSocket agents
-before final claims. In particular, real-time scheduling can change outcomes.
-No fixed seed set proves performance on every seed. Do not select or tune
-models using the held-out results; if those results inform further changes,
-reserve new final evaluation seeds. The tuned simple baseline is not the same
-policy as its original defaults; label its selected settings in comparisons.
-
-## Baseline development runs on 8 December 2026
-
-The simple-agent search selected shooting distance **1.9** and tolerance **0.7**.
-On game seeds 5000–5099, all 100 games ended in game over; mean waves cleared
-were 6.09 (sample SD 2.28), mean score 1,267.7 (sample SD 533.01), and mean
-lives lost 3. The random baseline also ended in game over in all 100 games:
-mean waves cleared 1.48 (sample SD 0.72), mean score 223.5 (sample SD 120.90),
-and mean lives lost 3. Both used the direct-logic method described above.
-
-The random evaluation was repeated and all 100 game records matched exactly;
-three selected simple-agent games were also repeated and matched. A short
-professor-server connection check passed for the simple agent, but complete
-live games and live reproducibility have not been verified.
-
-The corrected results are `tuning_evaluation/results/simple-centroid-tuning-20261208-ranked.json`
-and `tuning_evaluation/results/random-evaluation-20261208-final.json` (both Git-ignored).
-An earlier simple-agent run used a flawed ranking that treated all zero-cap,
-three-life-loss configurations as ties and selected parameters by order. Its
-held-out results were inspected before the ranking was corrected; therefore
-seeds 5000–5099 are no longer a completely untouched final test set for this
-process. The superseded results file was removed. Reserve a new common held-out
-set for the final unbiased comparison after all agent and analysis decisions.
+Run the script to generate development-check evidence. Use the reserved final
+seeds only after the agents and evaluation protocol have been fixed.
