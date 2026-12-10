@@ -1,4 +1,5 @@
 """Checks for the professor's supplied random agent."""
+
 import unittest
 from agents.dummy_agent import DummyAgent
 

@@ -32,13 +32,16 @@ function launchStar() {
 
 function scheduleStar() {
     if (motionPreference.matches || document.hidden) return;
-    nextStar = window.setTimeout(() => {
-        nextStar = null;
-        if (motionPreference.matches || document.hidden) return;
-        const count = Math.random() < 0.55 ? 2 + Math.floor(Math.random() * 3) : 1;
-        for (let i = 0; i < count; i++) launchStar();
-        scheduleStar();
-    }, 900 + Math.random() * 1500);
+    nextStar = window.setTimeout(
+        () => {
+            nextStar = null;
+            if (motionPreference.matches || document.hidden) return;
+            const count = Math.random() < 0.55 ? 2 + Math.floor(Math.random() * 3) : 1;
+            for (let i = 0; i < count; i++) launchStar();
+            scheduleStar();
+        },
+        900 + Math.random() * 1500,
+    );
 }
 
 function restart() {

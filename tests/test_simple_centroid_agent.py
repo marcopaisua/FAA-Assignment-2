@@ -1,4 +1,5 @@
 """Behavioural and server compatibility checks for the simple baseline."""
+
 import unittest
 
 from agents.simple_centroid_agent import choose_action

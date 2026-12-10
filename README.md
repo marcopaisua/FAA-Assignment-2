@@ -11,7 +11,9 @@ A formal evaluation and baseline comparison remain to be completed.
 ```text
 .
 ├── Assignment Brief.pdf
-├── agents/          # One shared copy of all agent code
+├── agents/               # One shared copy of all agent code
+├── ppo/                  # PPO inputs, training environment and script
+├── tests/                # Project and server compatibility tests
 ├── professor_interface/  # Reference server, original viewer and tests
 ├── custom_interface/     # Custom server and browser UI
 ├── docs/                 # Agent design and decisions
@@ -165,6 +167,26 @@ controls the game. The custom selector uses the defaults above.
 The [tuning and evaluation guide](tuning_evaluation/tuning_evaluation.md) defines
 shared training, development and final seed ranges and explains each search.
 
+## PPO agent
+
+PPO learns a policy from game rewards. Install its optional dependencies with
+`python -m pip install -e '.[ppo]'`. They are not required for the scripted agents.
+
+- Train a new model: `python -m ppo.train --output checkpoints/my-ppo.zip`
+- Run a model against either server: `python -m agents.ppo_agent --model checkpoints/my-ppo.zip`
+- The custom interface uses `checkpoints/ppo.zip` for its **PPO agent** option.
+  To use another model there, train it to that path when it does not already exist.
+- Models and their training settings are kept in the ignored `checkpoints/` folder.
+  The initial local `checkpoints/ppo.zip` is the feasibility-study checkpoint; it is
+  not part of the repository. Other users must train their own or obtain a model.
+- Evaluate: `python tuning_evaluation/ppo_tuning_evaluation.py --model checkpoints/ppo.zip`
+- Tune three initial configurations: `python tuning_evaluation/ppo_tuning_evaluation.py --tune`
+
+See the [tuning and evaluation guide](tuning_evaluation/tuning_evaluation.md) for seed
+ranges, rewards, options and interpretation. The live agent acts once per three
+received state messages; real-time network scheduling can differ from the fast runner.
+
+
 ## Game difficulty and wave progression
 
 **Standard simulation rate: 30 FPS**, the professor server’s default. Use this
@@ -213,13 +235,18 @@ this shortcut for testing, not as a substitute for a normal evaluation run.
 
 ## Why the versions behave differently
 
-Both versions use the professor's game rules, collisions, rewards, cooldowns,
-difficulty and simulation timing. `custom_interface/server.py` subclasses the reference
-server and serves its own viewer; it does not duplicate or replace game physics.
+Both versions use the professor's game rules, collisions, scoring, cooldowns,
+difficulty and default simulation timing. `custom_interface/server.py` subclasses
+the reference server and serves its own viewer; it does not duplicate or replace game physics.
 Agents receive the original observation schema in either version.
 
-The differences are the controls around the game. The professor version expects
-separate Python agents and uses its original connection/reset/game-over behaviour.
+We created the custom server to make playing, testing and observing agents easier.
+It does not speed up the game: both live servers normally advance in real time at
+30 ticks per second. The separate tuning runner advances those same-sized ticks as
+fast as the computer allows.
+
+The differences between the live versions are the controls around the game. The
+professor version expects separate Python agents and uses its original connection/reset/game-over behaviour.
 The custom version additionally launches agents, accepts browser keyboard input,
 keeps finished scores visible, releases completed player connections, manages
 pause/resume and keeps page-session history. These convenience lifecycle changes
@@ -230,16 +257,18 @@ Python module and WebSocket protocol as a separately launched agent.
 
 The agreed testing cap is **200 waves cleared**: for a run starting in
 wave 1, stop as wave 201 begins. Report score, waves cleared and lives lost for
-each run and label whether it reached the cap or ended by game over. A game stopped at the cap is not a defeat; report how many games reached it
-alongside the summary metrics. Manual runs remain unlimited by default.
+each run and label whether it reached the cap, ended by game over or hit the tick
+limit. A game stopped at the cap is not a defeat; report cap hits alongside the
+summary metrics. Manual runs remain unlimited by default.
 
-The custom UI cap is an interactive convenience. A professor-server runner
-that enforces the cap remains to be built.
+The custom UI cap is an interactive convenience. The live comparison script
+observes each real server and stops its run after the requested number of waves; it does not change the professor's server.
 
-Use the professor version **without opening the browser** for formal measurements.
-Keep seeds, FPS, agent transport, logging and run budgets consistent across methods.
-The UI and network connection use resources, and pausing changes timing. Runs
-through a real-time connection may produce different scores even with the same seed.
+The tuning and evaluation scripts use the professor's game logic directly, without
+either server or a browser, so games run as fast as the computer allows. Use the same
+seeds, game rules and stopping limits when comparing agents. Scripted agents decide
+every tick; PPO decides every three ticks. Repeat selected games through the real-time
+servers: network scheduling can change outcomes even with the same seed.
 
 ### Project tests and server comparison
 
@@ -256,8 +285,8 @@ node --test tests/browser_controls.test.cjs
 python tests/compare_servers.py --agent centroid --seeds 1000 --waves 1
 ```
 
-The compatibility tests run each current agent through both server classes with
-the same seed and one action per tick. They compare decisions, observations,
+The controlled compatibility tests run the random and two centroid agents through
+both server classes with the same seed and one action per tick. They compare decisions, observations,
 full game state and final results until defeat or 200 cleared waves. They also
 check the professor's reference file hashes, collision rules, action limits,
 cooldowns, scoring, waves, timing and random-number generator state. These tests
@@ -266,7 +295,7 @@ control the timing, so they do not prove that independent real-time runs match.
 `tests/compare_servers.py` starts both real servers and separate agent processes.
 For each seed, it compares score, waves cleared, lives lost and ending after the
 specified number of waves or game over. It reports differences and exits with
-code 1 if results differ. Use `--agent random` or `--agent simple_centroid` for
+code 1 if results differ. Use `--agent random`, `--agent simple_centroid` or `--agent ppo` for
 other agents, and `--output path.json` to save a new result file. The centroid
 parameters can be set with `--shoot-distance`, `--centroid-tolerance` and, for
 the weighted agent, `--weight-offset` or `--equal-weight`.
@@ -300,9 +329,9 @@ python -m unittest discover -s tests -v
 The weighted centroid agent is implemented. Fresh tuning, a baseline comparison
 and a full-game professor-server reproducibility check remain to be completed.
 
-- **Develop the next agent:** build an imitation-learning agent based on the
-  centroid agent. Define its observations, training data and model before
-  implementation; keep the supplied random and simple scripted agents as baselines.
+- **Train and tune PPO:** compare the initial configurations and independent
+  training seeds, then select and record a model. Keep the random and simple
+  scripted agents as baselines.
 - **Complete a fair comparison:** evaluate all selected agents, including the
   random and simple scripted baselines, under the same game, 30 FPS, starting
   wave, seeds and stopping rules. Reserve game seeds 2000–2099 for the final
@@ -311,8 +340,8 @@ and a full-game professor-server reproducibility check remain to be completed.
   Report score, waves cleared, lives lost, mean and spread, capped runs and failures.
   The 200-wave cap and 200,000-tick limit are evaluation choices, not natural
   game-over results. See [baseline results](tuning_evaluation/tuning_evaluation.md).
-- **Verify live-server reproducibility:** implement or agree on a way to stop at
-  the cap using the unmodified professor server. Repeat selected seeded games
+- **Verify live-server reproducibility:** use the comparison script to stop at
+  the cap without modifying the professor server. Repeat selected seeded games
   through the real WebSocket connection, compare the outcomes and document any
   differences from the fast direct-logic runner. A short connection check passed;
   full-game matching has not been established.

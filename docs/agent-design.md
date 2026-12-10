@@ -1,8 +1,12 @@
-# Centroid and proximity agent — design record
+# Agent design decisions
 
-This document explains the scripted centroid agent, its settings and what still
-needs testing. Its code is in `agents/centroid_agent.py`. The rules are written
-by hand; the agent does not learn during a game.
+This record describes the scripted centroid agents and PPO. Their shared tuning
+and evaluation procedure is in the [tuning guide](../tuning_evaluation/tuning_evaluation.md).
+
+## Weighted centroid agent
+
+Its code is in `agents/centroid_agent.py`. The rules are written by hand; the
+agent does not learn during a game.
 
 ## Problem and observations
 
@@ -116,9 +120,69 @@ back-and-forth movement near cell boundaries.
   protocol decisions. Verify the final seeds have not influenced those decisions.
 - Repeat selected games through the professor's real-time server and normal
   agent connection. Check reproducibility and report differences from the fast
-  direct-logic runner. The server does not yet enforce the 200-wave cap.
+  direct-logic runner. The comparison script stops its observed server runs at
+  the selected cap without changing the professor's server.
 - Analyse missed shots, cooldowns, overlapping divers and whether weighting
   helps. The custom starting-wave shortcut is not equivalent to reaching that
   wave naturally because score and checkpoint begin at zero.
 
 See the [README](../README.md#remaining-work) for the full assignment checklist.
+
+
+## PPO agent
+
+PPO is a trained reinforcement-learning policy, implemented with
+Stable-Baselines3. It learns from game rewards rather than copying the centroid
+agent. The model uses a weighted centroid as one input, but the scripted
+centroid's action rules are not imposed on PPO.
+
+### Actions and decisions
+
+The four actions are idle, move west, move east and shoot. The trained network
+chooses an action deterministically when evaluated or played. A command that is
+not in `valid_actions` becomes idle. In the fast runner it chooses once every
+three game ticks; only the first tick receives that command. The live agent
+chooses once every three received state messages. Network scheduling and pauses
+can make those messages differ from exactly three simulation ticks.
+
+### Network inputs
+
+The model receives the current observation only: no previous frame or estimated
+velocity. The following 22 values come from the normal game observation:
+
+| Values | Features and transformation |
+|---:|---|
+| 1 | Player x position divided by 10 |
+| 1 | Lives divided by 3 |
+| 1 | Shooting available: 1 or 0 |
+| 1 | Wave divided by 20, capped at 1 |
+| 1 | Active-alien count divided by 15 |
+| 2 | Unweighted and height-weighted centroid x positions relative to the ship, each divided by 10 |
+| 1 | Number of diving aliens divided by 3 |
+| 8 | Two lowest divers, each with a presence flag, relative x divided by 10, y divided by 10 and distance from the ship divided by 15 |
+| 6 | Two lowest lasers, each with relative x divided by 10, y divided by 10 and a presence flag |
+
+Missing diver and laser slots contain zeros. The vector is clipped to `[-3, 3]`.
+The PPO weighted-centroid feature uses weight `1 / (max(0.1, alien_y) + 1)`;
+it gives the model information about the alien distribution, not a movement
+command. The score is not a network input.
+The agent does not enforce the scripted hold-during-dives or shooting-distance
+rules; the learned policy chooses its own actions.
+
+### Reward and network
+
+On every simulation tick the training adapter adds:
+
+- One reward point per 10 points of positive score increase, except on a tick
+  when a life is lost. A wave-completion score bonus is included in this increase.
+- One additional point for each wave cleared.
+- A penalty of 15 per life lost and 0.001 per tick.
+
+Negative score changes are not directly penalised. This shaped reward is for
+training and is separate from the game's score.
+
+The initial PPO model has separate policy and value networks, each with two
+hidden layers of 64 neurons. Initial settings are learning rate 0.0003, discount
+factor 0.995, entropy coefficient 0.01, 1,024 decisions per rollout, batch size
+128 and five optimisation epochs. See the [tuning guide](../tuning_evaluation/tuning_evaluation.md#ppo)
+for training limits, candidate settings, seeds and results.

@@ -1,4 +1,5 @@
 """Behavioural checks for the proposed centroid-and-proximity controller."""
+
 import copy
 import unittest
 from agents.centroid_agent import CentroidAgent, choose_action, parse_args
@@ -11,8 +12,13 @@ SHOOT = {"action": "shoot"}
 
 
 def state(aliens, player_x=5, valid_actions=None, wave=1):
-    return {"player_x": player_x, "player_y": 0, "aliens": aliens, "wave": wave,
-            "valid_actions": [WEST, EAST, SHOOT] if valid_actions is None else valid_actions}
+    return {
+        "player_x": player_x,
+        "player_y": 0,
+        "aliens": aliens,
+        "wave": wave,
+        "valid_actions": [WEST, EAST, SHOOT] if valid_actions is None else valid_actions,
+    }
 
 
 def alien(x, y=8, diving=False, active=True):
@@ -83,8 +89,10 @@ class TestCentroidPolicy(unittest.TestCase):
         args = parse_args(['--seed', '42', '--shoot-distance', '2.5'])
         self.assertEqual(args.shoot_distance, 2.5)
         for distance in (0, -1, float('nan'), float('inf')):
-            with self.assertRaises(ValueError): CentroidAgent(shoot_distance=distance)
-        with self.assertRaises(ValueError): CentroidAgent(centroid_tolerance=-0.1)
+            with self.assertRaises(ValueError):
+                CentroidAgent(shoot_distance=distance)
+        with self.assertRaises(ValueError):
+            CentroidAgent(centroid_tolerance=-0.1)
         self.assertEqual(AUTOMATIC_AGENTS['centroid'][1], 'agents.centroid_agent')
 
 
@@ -110,6 +118,7 @@ class TestCentroidServerCompatibility(unittest.IsolatedAsyncioTestCase):
                 await reference.tick(1 / 30)
                 await custom.tick(1 / 30)
                 self.assertEqual(reference.game.get_state(), custom.game.get_state())
-                if reference.game.game_over: break
+                if reference.game.game_over:
+                    break
         finally:
             await custom.shutdown()

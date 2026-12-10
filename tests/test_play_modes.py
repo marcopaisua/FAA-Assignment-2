@@ -1,4 +1,5 @@
 """Browser-only lifecycle; agent launch is mocked so tests never leave child processes."""
+
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -10,11 +11,14 @@ class FakeProcess:
     def __init__(self):
         self.returncode = None
         self.exited = asyncio.Event()
+
     def terminate(self):
         self.returncode = -15
         self.exited.set()
+
     def kill(self):
         self.terminate()
+
     async def wait(self):
         await self.exited.wait()
         return self.returncode
@@ -27,12 +31,15 @@ class TestPlayModes(unittest.IsolatedAsyncioTestCase):
         self.spawn = AsyncMock(return_value=self.process)
         self.patch = patch('custom_interface.server.asyncio.create_subprocess_exec', self.spawn)
         self.patch.start()
+
     async def asyncTearDown(self):
         await self.server.shutdown()
         self.patch.stop()
+
     async def start_auto(self):
         await self.server.process_action(0, {"action": "play_automatic", "agent": "random"})
         await self.server.on_player_connect(1)
+
     def assert_board_reset(self):
         state = self.server.game.get_state()
         self.assertEqual((state['player_x'], state['score'], state['wave'], state['lives']), (5.0, 0, 1, 3))
@@ -167,6 +174,7 @@ class TestPlayModes(unittest.IsolatedAsyncioTestCase):
 
     async def test_overlay_is_opt_in_and_does_not_change_agent_observation(self):
         from agents.centroid_agent import weighted_centroid, DEFAULT_SHOOT_DISTANCE, DEFAULT_CENTROID_TOLERANCE
+
         await self.server.process_action(0, {"action": "play_automatic", "agent": "centroid"})
         await self.server.on_player_connect(1)
         before = self.server.get_agent_state(1)
