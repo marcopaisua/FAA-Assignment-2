@@ -113,6 +113,11 @@ back-and-forth movement near cell boundaries.
 
 ## Remaining evaluation
 
+Evaluate the selected agents on both standard and hard rules with the same game
+seeds. Hard mode also fixes formation-motion jumps, so the comparison reflects
+both changes. Full [hard-mode rules](../README.md#hard-mode).
+
+
 - Compare the selected agent with the random and simple scripted baselines
   using the same seeds, game, timing and stopping rule. Report score, waves,
   lives lost and spread; identify cap hits, defeats and safety-limit hits.

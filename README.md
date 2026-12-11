@@ -13,6 +13,7 @@ A formal evaluation and baseline comparison remain to be completed.
 ├── Assignment Brief.pdf
 ├── agents/               # One shared copy of all agent code
 ├── ppo/                  # PPO inputs, training environment and script
+├── hard_game/            # Optional harder progression and smooth formation motion
 ├── tests/                # Project and server compatibility tests
 ├── professor_interface/  # Reference server, original viewer and tests
 ├── custom_interface/     # Custom server and browser UI
@@ -51,6 +52,16 @@ Stop the current server with Ctrl+C before switching and refresh the browser.
 ```bash
 python -m custom_interface.server --host 127.0.0.1 --seed 42
 ```
+
+To use the separate hard mode, start the custom server with:
+
+```bash
+python -m custom_interface.server --host 127.0.0.1 --seed 42 --difficulty hard
+```
+
+The page label and session history identify the selected difficulty. The default
+is `standard`; difficulty is selected when the server starts. See
+[Hard mode](#hard-mode) for its rules.
 
 On macOS, the custom server prevents idle system sleep while it runs; the screen
 can still lock or turn off. Stopping the server releases that request. Closing a
@@ -233,17 +244,71 @@ some difficulty settings also depend on score. Starting with zero score, the
 interval reaches its minimum by wave 11 and speed its maximum by wave 13. Use
 this shortcut for testing, not as a substitute for a normal evaluation run.
 
+## Hard mode
+
+Hard mode is a separate, optional game variant. The professor's server and
+standard game remain unchanged. Let `W` be the wave, `S` the current score and
+`extra = max(0, W - 5)`. First calculate the professor's values:
+
+```text
+base_speed    = min(14, 8 + 0.01*S + 0.5*(W - 1))
+base_interval = max(1, 3 - 0.005*S - 0.2*(W - 1)) seconds
+base_divers   = min(3, 1 + floor((W - 1)/2))
+```
+
+Hard mode uses:
+
+```text
+dive_speed    = min(18, base_speed + 0.25*extra)
+dive_interval = max(0.3, base_interval - 0.05*extra) seconds
+max_divers    = min(5, base_divers + floor(extra/5))
+```
+
+Formation size, player lives, actions, shooting, collision rules, scoring and
+the 30 FPS default are unchanged. The three progression values match the
+standard rules through wave 5. From wave 6, speed and attack frequency increase;
+the allowed diver count increases at waves 10 and 15. The diver count is a
+maximum, not a guarantee of that many simultaneous attacks.
+
+| Wave | Dive speed | Dive interval | Divers allowed |
+|---:|---:|---:|---:|
+| 5 | 14 | 1.00 s | 3 |
+| 10 | 15.25 | 0.75 s | 4 |
+| 15 | 16.50 | 0.50 s | 5 |
+| 19 | 17.50 | 0.30 s | 5 |
+| 21 onward | 18 | 0.30 s | 5 |
+
+This table assumes a normal run from wave 1, where the base speed and interval
+caps are reached by wave 5. A start-wave shortcut with score zero can produce
+different values because the base formulas also depend on score.
+
+Hard mode also fixes the formation jump when score changes its speed. It
+accumulates movement phase over time instead of applying the new speed to all
+past elapsed time. This changes actual alien trajectories, not just rendering,
+and applies from wave 1. Therefore hard mode is not trajectory-identical to
+the standard game even during waves 1–5. Existing diving aliens keep the speed
+assigned when their dive started, as in the original.
+
+The custom server selects the variant with `--difficulty hard`; the fast
+training and evaluation scripts accept the same flag. Both default to standard.
+The professor's original live server runs standard only. Include the movement
+fix as well as the harder progression when interpreting a standard-versus-hard
+comparison. Full comparative evaluations are still to be run.
+
 ## Why the versions behave differently
 
-Both versions use the professor's game rules, collisions, scoring, cooldowns,
-difficulty and default simulation timing. `custom_interface/server.py` subclasses
-the reference server and serves its own viewer; it does not duplicate or replace game physics.
+The professor server and the custom server's default standard mode use the same
+professor game rules, collisions, scoring, cooldowns, difficulty and default
+simulation timing. The optional hard mode changes progression and formation motion
+as described above. `custom_interface/server.py` subclasses the reference server
+and serves its own viewer. Standard mode uses the original game object; hard mode
+substitutes the separate hard-mode game object.
 Agents receive the original observation schema in either version.
 
 We created the custom server to make playing, testing and observing agents easier.
 It does not speed up the game: both live servers normally advance in real time at
 30 ticks per second. The separate tuning runner advances those same-sized ticks as
-fast as the computer allows.
+fast as the computer allows, using whichever difficulty was selected.
 
 The differences between the live versions are the controls around the game. The
 professor version expects separate Python agents and uses its original connection/reset/game-over behaviour.
@@ -264,7 +329,7 @@ summary metrics. Manual runs remain unlimited by default.
 The custom UI cap is an interactive convenience. The live comparison script
 observes each real server and stops its run after the requested number of waves; it does not change the professor's server.
 
-The tuning and evaluation scripts use the professor's game logic directly, without
+The tuning and evaluation scripts use the selected game logic directly, without
 either server or a browser, so games run as fast as the computer allows. Use the same
 seeds, game rules and stopping limits when comparing agents. Scripted agents decide
 every tick; PPO decides every three ticks. Repeat selected games through the real-time

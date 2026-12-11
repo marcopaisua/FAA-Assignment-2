@@ -49,6 +49,7 @@ def main():
     parser.add_argument('--workers', type=int, default=max(1, min(4, os.cpu_count() or 1)))
     parser.add_argument('--output', type=Path, help='New JSON results file')
     parser.add_argument('--smoke', action='store_true', help='Small workflow check, not an evaluation')
+    parser.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
     args = parser.parse_args()
     if args.workers < 1:
         parser.error('--workers must be positive')
@@ -74,11 +75,13 @@ def main():
     start = time.monotonic()
     print(f'Output after all stages: {output}', flush=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        first = evaluate(pool, 'Initial', 'simple_centroid', initial, seeds[0], cap, limit)
+        first = evaluate(pool, 'Initial', 'simple_centroid', initial, seeds[0], cap, limit, args.difficulty)
         top = [x['configuration'] for x in first[:top_count]]
-        refined = evaluate(pool, 'Refinement', 'simple_centroid', refine(top), seeds[1], cap, limit)
+        refined = evaluate(pool, 'Refinement', 'simple_centroid', refine(top), seeds[1], cap, limit, args.difficulty)
         winner = refined[0]['configuration']
-        final = evaluate(pool, 'Development check', 'simple_centroid', [winner], seeds[2], cap, limit)[0]
+        final = evaluate(pool, 'Development check', 'simple_centroid', [winner], seeds[2], cap, limit, args.difficulty)[
+            0
+        ]
     data = {
         'metadata': metadata(
             'simple_centroid',
@@ -89,6 +92,7 @@ def main():
             time.monotonic() - start,
             args.smoke,
             'tuning_evaluation/simple_centroid_tuning_evaluation.py',
+            args.difficulty,
         ),
         'ranking': 'highest cap rate; highest mean waves cleared; lowest mean lives lost; highest mean score; lowest mean ticks among capped games; ascending parameter values break exact ties',
         'initial': first,

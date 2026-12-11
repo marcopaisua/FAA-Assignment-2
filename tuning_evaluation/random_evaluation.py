@@ -20,6 +20,7 @@ def main():
     parser.add_argument('--workers', type=int, default=max(1, min(4, os.cpu_count() or 1)))
     parser.add_argument('--output', type=Path, help='New JSON results file')
     parser.add_argument('--smoke', action='store_true', help='Small workflow check, not an evaluation')
+    parser.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
     args = parser.parse_args()
     if args.workers < 1:
         parser.error('--workers must be positive')
@@ -37,7 +38,7 @@ def main():
     start = time.monotonic()
     print(f'Output after evaluation: {output}', flush=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        results = evaluate(pool, 'Development check', 'random', [{}], seeds, cap, limit)[0]
+        results = evaluate(pool, 'Development check', 'random', [{}], seeds, cap, limit, args.difficulty)[0]
     data = {
         'metadata': metadata(
             'random',
@@ -48,6 +49,7 @@ def main():
             time.monotonic() - start,
             args.smoke,
             'tuning_evaluation/random_evaluation.py',
+            args.difficulty,
         ),
         'development_check': results,
     }

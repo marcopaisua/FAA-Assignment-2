@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from agents.dummy_agent import DummyAgent
 from agents.simple_centroid_agent import choose_action
-from professor_interface.server.logic import SpaceInvaders
+from hard_game import game_class
 
 ROOT = Path(__file__).resolve().parents[1]
 # Three non-overlapping groups; the final comparison uses the first 100 final seeds.
@@ -26,9 +26,9 @@ DEVELOPMENT_CHECK_SEEDS = tuple(range(1500, 1600))
 FPS, WAVE_CAP, MAX_STEPS = 30, 200, 200000
 
 
-async def game(agent, configuration, seed, wave_cap, max_steps):
+async def game(agent, configuration, seed, wave_cap, max_steps, difficulty='standard'):
     """Run one baseline game directly against the professor's simulation."""
-    game = SpaceInvaders(seed=seed, fps=FPS)
+    game = game_class(difficulty)(seed=seed, fps=FPS)
     random_agent = DummyAgent(seed=seed) if agent == 'random' else None
     if random_agent:
         logging.getLogger().setLevel(logging.WARNING)
@@ -68,8 +68,8 @@ async def game(agent, configuration, seed, wave_cap, max_steps):
     }
 
 
-def run_game(agent, configuration, seed, wave_cap, max_steps):
-    return asyncio.run(game(agent, configuration, seed, wave_cap, max_steps))
+def run_game(agent, configuration, seed, wave_cap, max_steps, difficulty='standard'):
+    return asyncio.run(game(agent, configuration, seed, wave_cap, max_steps, difficulty))
 
 
 def summarise(configuration, games):
@@ -116,14 +116,16 @@ def rank_key(result):
     )
 
 
-def evaluate(pool, stage, agent, configs, seeds, cap, max_steps):
+def evaluate(pool, stage, agent, configs, seeds, cap, max_steps, difficulty='standard'):
     """Evaluate every configuration on the same seeds and show progress."""
     configs = [dict(config) for config in configs]
     total = len(configs) * len(seeds)
     print(f'{stage}: {len(configs)} configurations × {len(seeds)} seeds = {total} games', flush=True)
     grouped = [[] for _ in configs]
     futures = {
-        pool.submit(run_game, agent, c, seed, cap, max_steps): i for i, c in enumerate(configs) for seed in seeds
+        pool.submit(run_game, agent, c, seed, cap, max_steps, difficulty): i
+        for i, c in enumerate(configs)
+        for seed in seeds
     }
     for done, future in enumerate(as_completed(futures), 1):
         grouped[futures[future]].append(future.result())
@@ -139,7 +141,7 @@ def evaluate(pool, stage, agent, configs, seeds, cap, max_steps):
     )
 
 
-def metadata(agent, seeds, cap, max_steps, workers, elapsed, smoke, script):
+def metadata(agent, seeds, cap, max_steps, workers, elapsed, smoke, script, difficulty='standard'):
     names = [
         script,
         'tuning_evaluation/common.py',
@@ -147,11 +149,14 @@ def metadata(agent, seeds, cap, max_steps, workers, elapsed, smoke, script):
         f'agents/{"dummy_agent" if agent == "random" else "simple_centroid_agent"}.py',
         'agents/base_agent.py',
     ]
+    if difficulty == 'hard':
+        names.extend(('hard_game/__init__.py', 'hard_game/logic.py'))
     if agent == 'simple_centroid':
         names.append('agents/centroid_agent.py')  # Supplies the shooting default.
     return {
         'created_at': datetime.now().astimezone().isoformat(),
         'agent': agent,
+        'difficulty': difficulty,
         'smoke': smoke,
         'method': 'direct reference game logic; agent decision then 1/30 second tick; no websocket',
         'game_seed_policy': 'one game per listed seed',

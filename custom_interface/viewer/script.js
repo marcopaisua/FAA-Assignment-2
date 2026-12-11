@@ -72,6 +72,7 @@ function recordRun(outcome) {
     history.unshift({
         key,
         mode: data.agent_name || 'External agent',
+        difficulty: data.difficulty === 'hard' ? 'Hard' : 'Standard',
         score: data.score,
         wave: data.wave,
         outcome,
@@ -108,7 +109,7 @@ function renderHistory() {
         score.textContent = run.score;
         const detail = document.createElement('span');
         detail.className = 'run-detail';
-        detail.textContent = `Wave ${run.wave} · ${run.outcome} · Seed ${run.seed}`;
+        detail.textContent = `${run.difficulty || 'Standard'} · Wave ${run.wave} · ${run.outcome} · Seed ${run.seed}`;
         heading.append(mode, score);
         item.append(heading, detail);
         historyBody.append(item);
@@ -273,6 +274,7 @@ client.onSetup = (data) => {
 client.onUpdate = (data) => {
     const previous = latestState;
     latestState = data;
+    document.getElementById('version-label').textContent = `CUSTOM · ${data.difficulty === 'hard' ? 'HARD' : 'STANDARD'}`;
     if (!waveControlsInitialised && data.ui_controls) {
         startWaveToggle.checked = (data.start_wave ?? 1) !== 1;
         waveCapToggle.checked = data.wave_cap != null;

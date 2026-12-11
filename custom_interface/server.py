@@ -1,5 +1,6 @@
 """Optional browser controls. Use professor_interface.server.server unchanged for formal evaluation."""
 
+import argparse
 import asyncio
 import contextlib
 import logging
@@ -13,7 +14,8 @@ from typing import Any
 from aigf import interface
 from agents.centroid_agent import weighted_centroid, DEFAULT_SHOOT_DISTANCE, DEFAULT_CENTROID_TOLERANCE
 from agents.simple_centroid_agent import unweighted_centroid
-from professor_interface.server.server import DEFAULT_FPS, SpaceInvadersGameServer, parse_args
+from professor_interface.server.server import DEFAULT_FPS, DEFAULT_HOST, DEFAULT_PORT, SpaceInvadersGameServer
+from hard_game import game_class
 
 VIEWER_DIR = Path(__file__).resolve().parent / "viewer"
 
@@ -30,9 +32,16 @@ class BrowserGameServer(SpaceInvadersGameServer):
     """Add browser controls while leaving game updates to the reference server."""
 
     def __init__(
-        self, seed: int | None = None, fps: int = DEFAULT_FPS, agent_uri: str = "ws://127.0.0.1:8765/ws"
+        self,
+        seed: int | None = None,
+        fps: int = DEFAULT_FPS,
+        agent_uri: str = "ws://127.0.0.1:8765/ws",
+        difficulty: str = "standard",
     ) -> None:
         super().__init__(seed=seed, fps=fps)
+        self.difficulty = difficulty
+        if difficulty != "standard":
+            self.game = game_class(difficulty)(seed=seed, fps=fps)
         self.static_dirs = [str(VIEWER_DIR)]
         self.agent_uri = agent_uri
         self.overlay_enabled = False
@@ -239,6 +248,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
         return {
             **state,
             "ui_controls": True,
+            "difficulty": self.difficulty,
             "run_id": self.run_id,
             "server_instance_id": self.server_instance_id,
             "paused": self.paused,
@@ -268,11 +278,22 @@ class BrowserGameServer(SpaceInvadersGameServer):
 def main() -> None:
     from aigf.main import serve_game_instance
 
-    args = parse_args()
+    parser = argparse.ArgumentParser(description="Custom Space Invaders server")
+    parser.add_argument("--host", "-H", default=DEFAULT_HOST)
+    parser.add_argument("--port", "-p", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--seed", "-s", type=int, default=None)
+    parser.add_argument("--fps", "-f", type=int, default=DEFAULT_FPS)
+    parser.add_argument("--difficulty", choices=("standard", "hard"), default="standard")
+    args = parser.parse_args()
     host = "127.0.0.1" if args.host in {"0.0.0.0", "::"} else args.host
     if ":" in host:
         host = f"[{host}]"
-    game = BrowserGameServer(seed=args.seed, fps=args.fps, agent_uri=f"ws://{host}:{args.port}/ws")
+    game = BrowserGameServer(
+        seed=args.seed,
+        fps=args.fps,
+        agent_uri=f"ws://{host}:{args.port}/ws",
+        difficulty=args.difficulty,
+    )
 
     async def serve() -> None:
         try:

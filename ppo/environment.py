@@ -3,7 +3,7 @@
 import gymnasium as gym
 from gymnasium import spaces
 import numpy as np
-from professor_interface.server.logic import SpaceInvaders
+from hard_game import game_class
 from ppo.observation import ACTIONS, DECISION_INTERVAL, encode
 
 FPS = 30
@@ -12,8 +12,10 @@ FPS = 30
 class InvadersEnv(gym.Env):
     """Advance the reference game between PPO decisions at the normal simulation rate."""
 
-    def __init__(self, *, seed_value=None, wave_cap=50, max_ticks=200000):
+    def __init__(self, *, seed_value=None, wave_cap=50, max_ticks=200000, difficulty='standard'):
         self.seed_value, self.wave_cap, self.max_ticks = seed_value, wave_cap, max_ticks
+        self.difficulty = difficulty
+        self.game_type = game_class(difficulty)
         self.action_space = spaces.Discrete(4)
         self.observation_space = spaces.Box(-3, 3, shape=(22,), dtype=np.float32)
         self.game = None
@@ -23,7 +25,7 @@ class InvadersEnv(gym.Env):
         """Start a fixed-seed evaluation game or sample a training seed."""
         super().reset(seed=seed)
         game_seed = self.seed_value if self.seed_value is not None else int(self.np_random.integers(0, 1000))
-        self.game = SpaceInvaders(seed=game_seed, fps=FPS)
+        self.game = self.game_type(seed=game_seed, fps=FPS)
         self.ticks = self.moves = self.shots = 0
         return encode(self.game.get_state()), {'game_seed': game_seed}
 

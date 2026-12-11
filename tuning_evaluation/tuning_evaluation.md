@@ -1,29 +1,33 @@
 # Tuning and evaluation
 
-These scripts test the agents using the professor's game logic. They run games
-faster than real time without starting the server or opening the browser. The
+These scripts test agents using either the professor's game logic or the separate
+hard variant. They run games faster than real time without starting the server or opening the browser. The
 results help us develop the agents; the final comparison and full-game checks
 on the professor's server are still to be done.
 
 ## How the fast runner relates to the servers
 
-- Both live servers use the professor's game rules. The custom server subclasses
-  the professor's server and adds a different viewer, browser controls, automatic
+- The professor's live server and the custom server's standard mode use the
+  professor's game rules. The custom server subclasses the professor's server and adds a different viewer, browser controls, automatic
   agent launching, pause and resume, optional start wave and wave cap, history,
   and visual overlays. These make the game easier to play and inspect.
 - Neither live server is sped up by default: both run at 30 simulation ticks per
   second in real time. The custom viewer's visual effects do not change game rules.
-- The tuning and evaluation scripts do **not** start either server. They call
-  `SpaceInvaders` from `professor_interface/server/logic.py` directly. They apply
+- The tuning and evaluation scripts do **not** start either server. Standard
+  mode uses `SpaceInvaders` from `professor_interface/server/logic.py`; hard mode
+  uses `HardSpaceInvaders` from `hard_game/logic.py`. They apply
   actions and advance each tick by 1/30 simulated second without waiting 1/30 real
   second, so wall-clock execution is faster. This is a runner or adapter, not a
-  separate set of game physics.
-- The game logic, collisions, cooldowns, scoring and difficulty remain the professor's.
+  separate real-time server.
+- Standard mode keeps the professor's game logic. Hard mode adds the documented
+  progression and continuous formation phase; it retains the other game rules.
   Seed selection, action timing, training rewards and stopping limits are added by
   our runner. PPO's reward is a training signal and does not change the game score.
 - A fast-run result is not proof of the same result over a live WebSocket: agent
-  and server scheduling can change when actions arrive. Compare selected games
-  with `tests/compare_servers.py` and report any differences.
+  and server scheduling can change when actions arrive. `tests/compare_servers.py`
+  compares the two live servers in standard mode; it does not compare the fast
+  runner with a live server or run hard mode on the professor's server. Check
+  selected fast and live runs separately and report any differences.
 
 ## Run the scripts
 
@@ -52,6 +56,24 @@ evaluations. Interrupted runs do not automatically resume. Git ignores results
 and model files, so retain what is needed for the report and submission. Scripted
 results record source hashes; PPO results record model hashes, settings when
 available and library versions. Record the code revision for every experiment.
+
+## Select the difficulty
+
+All training and evaluation commands default to `--difficulty standard`. Add
+`--difficulty hard` to any of the four evaluation scripts, or to
+`python -m ppo.train`, to use the hard variant. For example:
+
+```bash
+python tuning_evaluation/centroid_tuning_evaluation.py --difficulty hard --workers 4
+python tuning_evaluation/ppo_tuning_evaluation.py --model checkpoints/ppo.zip --difficulty hard
+python -m ppo.train --output checkpoints/ppo-hard.zip --difficulty hard
+```
+
+Results and new PPO training settings record the selected difficulty. Evaluating
+a standard-trained model on hard mode does not retrain it; use the last command
+to train separately on hard mode. Use the same game seeds and limits when
+comparing modes, and report that hard mode also fixes formation-motion jumps.
+See the [complete progression rules](../README.md#hard-mode).
 
 ## Shared protocol and seed policy
 
@@ -88,7 +110,7 @@ a fresh final set to assess the revised agent. Seed 42 in
 play commands is just an example. The professor's original tests use their own
 seeds and are not part of the evaluation.
 
-All evaluations start at wave 1 and use the unchanged game logic. The random
+All evaluations start at wave 1 and use the selected game logic. The random
 and centroid agents can act once per tick. PPO chooses once every three ticks,
 issuing at most one action on the first tick. Every tick still advances 1/30
 simulated second. This decision-frequency difference is part of the agents and

@@ -10,6 +10,11 @@ From the repository root, with the virtual environment active:
 python -m custom_interface.server --host 127.0.0.1 --seed 42
 ```
 
+For the separate hard mode, add `--difficulty hard` to the command. The page
+label and session history identify the selected mode. Hard mode increases dive
+pressure after wave 5 and uses continuous formation motion. It runs at the same
+30 FPS default as standard mode. See [hard-mode rules](../README.md#hard-mode).
+
 Open <http://localhost:8765/>, select Manual or an agent, and press Play. Register
 new launchable agents in `AUTOMATIC_AGENTS` in `custom_interface/server.py`; put
 their implementations in `agents/`.

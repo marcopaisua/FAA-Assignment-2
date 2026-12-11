@@ -339,3 +339,12 @@ test('history survives reload, avoids duplicates, and distinguishes server resta
     reloaded.update({ server_instance_id: 'server-b', run_id: 1, game_over: true, score: 200 });
     assert.equal(reloaded.elements['history-body'].children.length, 2);
 });
+
+test('difficulty is visible and recorded in session history', () => {
+    const storage = new Map();
+    const { elements, update } = viewer(storage);
+    update({ difficulty: 'hard', run_id: 1, server_instance_id: 'hard-test', game_over: true });
+    assert.equal(elements['version-label'].textContent, 'CUSTOM · HARD');
+    const saved = JSON.parse(storage.get('space-invaders-session-history-v1'));
+    assert.equal(saved[0].difficulty, 'Hard');
+});

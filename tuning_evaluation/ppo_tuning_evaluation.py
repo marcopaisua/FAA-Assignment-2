@@ -37,12 +37,12 @@ PPO_CONFIGURATIONS = (
 )
 
 
-def evaluate(model_path, seeds, cap, max_ticks, label):
+def evaluate(model_path, seeds, cap, max_ticks, label, difficulty='standard'):
     """Run one deterministic game per seed and summarise the outcomes."""
     model = PPO.load(model_path, device='cpu')
     games = []
     for i, seed in enumerate(seeds, 1):
-        env = InvadersEnv(seed_value=seed, wave_cap=cap, max_ticks=max_ticks)
+        env = InvadersEnv(seed_value=seed, wave_cap=cap, max_ticks=max_ticks, difficulty=difficulty)
         state, _ = env.reset()
         while True:
             action, _ = model.predict(state, deterministic=True)
@@ -66,6 +66,7 @@ def main():
     p.add_argument('--training-seed', type=int, default=11)
     p.add_argument('--output', type=Path, help='New results JSON file')
     p.add_argument('--smoke', action='store_true', help='Run a tiny workflow check, not an evaluation')
+    p.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
     args = p.parse_args()
     if args.final and (args.tune or args.smoke):
         p.error('Final evaluation cannot be combined with tuning or a smoke test')
@@ -86,6 +87,7 @@ def main():
         'metadata': {
             'created_at': datetime.now().astimezone().isoformat(),
             'agent': 'ppo',
+            'difficulty': args.difficulty,
             'method': 'reference game logic, deterministic PPO; one decision per three ticks',
             'fps': 30,
             'wave_cap_cleared': cap,
@@ -108,8 +110,14 @@ def main():
         for i, settings in enumerate(PPO_CONFIGURATIONS, 1):
             model_path = model_dir / f'candidate-{i}.zip'
             print(f'Candidate {i}/{len(PPO_CONFIGURATIONS)}: {settings}', flush=True)
-            config = train(model_path, steps=1024 if args.smoke else args.steps, seed=args.training_seed, **settings)
-            result = evaluate(model_path, screening_seeds, cap, max_ticks, f'Candidate {i}')
+            config = train(
+                model_path,
+                steps=1024 if args.smoke else args.steps,
+                seed=args.training_seed,
+                difficulty=args.difficulty,
+                **settings,
+            )
+            result = evaluate(model_path, screening_seeds, cap, max_ticks, f'Candidate {i}', args.difficulty)
             result['configuration'].update(config)
             result['configuration']['sha256'] = hashlib.sha256(model_path.read_bytes()).hexdigest()
             screened.append(result)
@@ -118,14 +126,14 @@ def main():
         selected = screened[0]['configuration']['model']
         data['screening'] = {'seeds': list(screening_seeds), 'candidates': screened}
         data['selected_model'] = selected
-        data['development_check'] = evaluate(selected, seeds, cap, max_ticks, 'Selected model')
+        data['development_check'] = evaluate(selected, seeds, cap, max_ticks, 'Selected model', args.difficulty)
     else:
         data['model'] = str(args.model)
         data['model_sha256'] = hashlib.sha256(args.model.read_bytes()).hexdigest()
         settings_path = args.model.with_suffix('.json')
         if settings_path.is_file():
             data['training_settings'] = json.loads(settings_path.read_text())
-        data['evaluation'] = evaluate(args.model, seeds, cap, max_ticks, 'Evaluation')
+        data['evaluation'] = evaluate(args.model, seeds, cap, max_ticks, 'Evaluation', args.difficulty)
     data['metadata']['elapsed_seconds'] = time.monotonic() - started
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open('x') as stream:

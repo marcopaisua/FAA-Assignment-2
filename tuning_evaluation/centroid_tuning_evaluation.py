@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 import numpy as np
 from agents.centroid_agent import choose_action
-from professor_interface.server.logic import SpaceInvaders
+from hard_game import game_class
 from tuning_evaluation.common import INITIAL_SEEDS, REFINEMENT_SEEDS, DEVELOPMENT_CHECK_SEEDS, FPS, WAVE_CAP, MAX_STEPS
 
 SHOOT_DISTANCES = (1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6)
@@ -54,9 +54,9 @@ def config_dict(config):
     return dict(shoot_distance=config[0], centroid_tolerance=config[1], weight_offset=config[2])
 
 
-def run_game(config, seed, wave_cap, max_steps):
+def run_game(config, seed, wave_cap, max_steps, difficulty='standard'):
     """Run one seeded game using the professor's logic and the chosen controller."""
-    game = SpaceInvaders(seed=seed, fps=FPS)
+    game = game_class(difficulty)(seed=seed, fps=FPS)
     moves = shots = 0
     for step in range(1, max_steps + 1):
         state = game.get_state()
@@ -129,12 +129,16 @@ def rank_key(result):
     )
 
 
-def evaluate_stage(pool, name, configs, seeds, wave_cap, max_steps):
+def evaluate_stage(pool, name, configs, seeds, wave_cap, max_steps, difficulty='standard'):
     """Evaluate all configurations on the same seeds and return ranked results."""
     total = len(configs) * len(seeds)
     print(f'{name}: {len(configs)} configurations × {len(seeds)} seeds = {total} games', flush=True)
     grouped = {config: [] for config in configs}
-    futures = {pool.submit(run_game, config, seed, wave_cap, max_steps): config for config in configs for seed in seeds}
+    futures = {
+        pool.submit(run_game, config, seed, wave_cap, max_steps, difficulty): config
+        for config in configs
+        for seed in seeds
+    }
     for done, future in enumerate(as_completed(futures), 1):
         grouped[futures[future]].append(future.result())
         if done == total or done % max(1, total // 100) == 0:
@@ -150,6 +154,7 @@ def main():
     parser.add_argument('--workers', type=int, default=max(1, min(4, os.cpu_count() or 1)))
     parser.add_argument('--output', type=Path, help='New JSON file; existing files are never overwritten')
     parser.add_argument('--smoke', action='store_true', help='Run a tiny workflow check, not an evaluation')
+    parser.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
     args = parser.parse_args()
     if args.workers < 1:
         parser.error('--workers must be positive')
@@ -176,7 +181,7 @@ def main():
     start = time.monotonic()
     print(f'Output after all stages: {out}', flush=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        first = evaluate_stage(pool, 'Initial', initial, initial_seeds, cap, max_steps)
+        first = evaluate_stage(pool, 'Initial', initial, initial_seeds, cap, max_steps, args.difficulty)
         top = [
             (
                 x['configuration']['shoot_distance'],
@@ -185,20 +190,27 @@ def main():
             )
             for x in first[:finalists]
         ]
-        refined = evaluate_stage(pool, 'Refinement', refinement_grid(top), refinement_seeds, cap, max_steps)
+        refined = evaluate_stage(
+            pool, 'Refinement', refinement_grid(top), refinement_seeds, cap, max_steps, args.difficulty
+        )
         winner = refined[0]['configuration']
         winner_tuple = (winner['shoot_distance'], winner['centroid_tolerance'], winner['weight_offset'])
-        final = evaluate_stage(pool, 'Development check', [winner_tuple], check_seeds, cap, max_steps)[0]
+        final = evaluate_stage(pool, 'Development check', [winner_tuple], check_seeds, cap, max_steps, args.difficulty)[
+            0
+        ]
     files = (
         'tuning_evaluation/centroid_tuning_evaluation.py',
         'tuning_evaluation/common.py',
         'agents/centroid_agent.py',
         'professor_interface/server/logic.py',
     )
+    if args.difficulty == 'hard':
+        files += ('hard_game/__init__.py', 'hard_game/logic.py')
     data = {
         'metadata': {
             'created_at': datetime.now().astimezone().isoformat(),
             'smoke': args.smoke,
+            'difficulty': args.difficulty,
             'method': 'direct reference game logic; one action then one 1/30 second tick; no websocket',
             'fps': FPS,
             'wave_cap_cleared': cap,

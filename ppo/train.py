@@ -29,7 +29,9 @@ class Progress(BaseCallback):
         return True
 
 
-def train(output, *, steps=600000, seed=11, learning_rate=0.0003, gamma=0.995, entropy=0.01, hidden=64):
+def train(
+    output, *, steps=600000, seed=11, learning_rate=0.0003, gamma=0.995, entropy=0.01, hidden=64, difficulty='standard'
+):
     """Train a model and save it alongside its settings without replacing existing files."""
     output = Path(output)
     if output.suffix != '.zip':
@@ -48,7 +50,7 @@ def train(output, *, steps=600000, seed=11, learning_rate=0.0003, gamma=0.995, e
         raise ValueError('Invalid training settings')
     output.parent.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
-    env = InvadersEnv()
+    env = InvadersEnv(difficulty=difficulty)
     model = PPO(
         'MlpPolicy',
         env,
@@ -70,6 +72,7 @@ def train(output, *, steps=600000, seed=11, learning_rate=0.0003, gamma=0.995, e
         'requested_decisions': steps,
         'actual_decisions': model.num_timesteps,
         'training_seed': seed,
+        'difficulty': difficulty,
         'game_seeds': '0-999',
         'learning_rate': learning_rate,
         'gamma': gamma,
@@ -101,6 +104,7 @@ def main():
     parser.add_argument('--gamma', type=float, default=0.995)
     parser.add_argument('--entropy', type=float, default=0.01)
     parser.add_argument('--hidden', type=int, default=64)
+    parser.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
     args = parser.parse_args()
     try:
         train(
@@ -111,6 +115,7 @@ def main():
             gamma=args.gamma,
             entropy=args.entropy,
             hidden=args.hidden,
+            difficulty=args.difficulty,
         )
     except (ValueError, FileExistsError) as error:
         parser.error(str(error))
