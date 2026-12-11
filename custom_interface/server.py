@@ -14,6 +14,7 @@ from typing import Any
 from aigf import interface
 from agents.centroid_agent import weighted_centroid, DEFAULT_SHOOT_DISTANCE, DEFAULT_CENTROID_TOLERANCE
 from agents.simple_centroid_agent import unweighted_centroid
+from agents.selected_config import load_selected_configuration
 from professor_interface.server.server import DEFAULT_FPS, DEFAULT_HOST, DEFAULT_PORT, SpaceInvadersGameServer
 from hard_game import game_class
 
@@ -52,6 +53,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
         self.server_instance_id = uuid.uuid4().hex
         self.control_mode: str | None = None
         self.agent_name: str | None = None
+        self.agent_parameters: dict[str, Any] | None = None
         self.control_error: str | None = None
         self.agent_process: asyncio.subprocess.Process | None = None
         self._process_task: asyncio.Task | None = None
@@ -132,6 +134,7 @@ class BrowserGameServer(SpaceInvadersGameServer):
         self.player_id = None
         self.control_mode = None
         self.agent_name = None
+        self.agent_parameters = None
         self.control_error = None
         self.cap_reached = False
         self.paused = False
@@ -163,11 +166,32 @@ class BrowserGameServer(SpaceInvadersGameServer):
                     return
                 await self.on_reset_sim()
                 label, module = AUTOMATIC_AGENTS[selected]
+                if selected in ("centroid", "simple_centroid"):
+                    try:
+                        self.agent_parameters = load_selected_configuration(selected, self.difficulty)
+                    except ValueError as error:
+                        self.control_error = str(error)
+                        return
                 self.agent_name = label
                 self.control_mode = "automatic"
                 self._starting = True
                 self._connected.clear()
                 arguments = [sys.executable, "-m", module, "--uri", self.agent_uri]
+                if self.agent_parameters is not None:
+                    settings = self.agent_parameters
+                    arguments += [
+                        "--difficulty",
+                        self.difficulty,
+                        "--shoot-distance",
+                        str(settings["shoot_distance"]),
+                        "--centroid-tolerance",
+                        str(settings["centroid_tolerance"]),
+                    ]
+                    if selected == "centroid":
+                        if settings["weight_offset"] is None:
+                            arguments.append("--equal-weight")
+                        else:
+                            arguments += ["--weight-offset", str(settings["weight_offset"])]
                 if self.game.seed is not None:
                     arguments += ["--seed", str(self.game.seed)]
                 try:
@@ -234,15 +258,21 @@ class BrowserGameServer(SpaceInvadersGameServer):
             and self.agent_name in ("Centroid agent", "Simple centroid agent")
             and self.player_id is not None
         ):
+            weighted = self.agent_name == "Centroid agent"
+            settings = self.agent_parameters or {
+                "shoot_distance": DEFAULT_SHOOT_DISTANCE,
+                "centroid_tolerance": DEFAULT_CENTROID_TOLERANCE if weighted else 0.5,
+                "weight_offset": 1.0,
+            }
             overlay = {
                 "centroid_x": (
-                    weighted_centroid(state["aliens"], state["player_y"])
-                    if self.agent_name == "Centroid agent"
+                    weighted_centroid(state["aliens"], state["player_y"], settings["weight_offset"])
+                    if weighted
                     else unweighted_centroid(state["aliens"])
                 ),
-                "kind": "weighted" if self.agent_name == "Centroid agent" else "simple",
-                "centroid_tolerance": (DEFAULT_CENTROID_TOLERANCE if self.agent_name == "Centroid agent" else 0.5),
-                "shoot_distance": DEFAULT_SHOOT_DISTANCE,
+                "kind": "weighted" if weighted else "simple",
+                "centroid_tolerance": settings["centroid_tolerance"],
+                "shoot_distance": settings["shoot_distance"],
                 "holding": any(alien.get("is_diving") for alien in state["aliens"]),
             }
         return {

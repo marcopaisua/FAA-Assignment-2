@@ -172,3 +172,20 @@ def metadata(agent, seeds, cap, max_steps, workers, elapsed, smoke, script, diff
         'platform': platform.platform(),
         'sha256': {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in names},
     }
+
+
+def selected_configuration_path(agent, difficulty):
+    """Return the version-controlled destination for a selected configuration."""
+    return ROOT / 'configurations' / f'{agent}_{difficulty}.json'
+
+
+def save_selected_configuration(path, *, agent, difficulty, parameters):
+    """Save the selected agent parameters without overwriting an existing file."""
+    import json
+
+    data = {'agent': agent, 'difficulty': difficulty, 'parameters': parameters}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('x') as stream:
+        json.dump(data, stream, indent=2, allow_nan=False)
+        stream.write('\n')
+    print(f'Selected configuration saved: {path}', flush=True)

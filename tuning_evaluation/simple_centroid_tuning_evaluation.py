@@ -21,6 +21,8 @@ from tuning_evaluation.common import (
     MAX_STEPS,
     evaluate,
     metadata,
+    selected_configuration_path,
+    save_selected_configuration,
 )
 
 DISTANCES = (1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6)
@@ -44,68 +46,152 @@ def refine(top):
     return [dict(shoot_distance=d, centroid_tolerance=t) for d, t in sorted(choices)]
 
 
-def main():
+def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workers', type=int, default=max(1, min(4, os.cpu_count() or 1)))
-    parser.add_argument('--output', type=Path, help='New JSON results file')
+    parser.add_argument('--output', type=Path, help='New results JSON file')
+    parser.add_argument('--configuration-output', type=Path, help='New selected-configuration JSON file')
     parser.add_argument('--smoke', action='store_true', help='Small workflow check, not an evaluation')
     parser.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
     args = parser.parse_args()
     if args.workers < 1:
         parser.error('--workers must be positive')
-    output = (
+    args.output = (
         args.output
         or ROOT
         / 'tuning_evaluation'
         / 'results'
-        / f'simple-centroid-tuning-evaluation-{datetime.now().strftime("%Y%m%d-%H%M%S-%f")}.json'
+        / f'simple-centroid-{args.difficulty}-{datetime.now().strftime("%Y%m%d-%H%M%S-%f")}.json'
     )
-    if output.exists():
-        parser.error(f'Output already exists: {output}')
-    initial = initial_grid()
-    seeds = (INITIAL_SEEDS, REFINEMENT_SEEDS, DEVELOPMENT_CHECK_SEEDS)
-    cap, limit, top_count = WAVE_CAP, MAX_STEPS, 5
+    args.configuration_output = args.configuration_output or selected_configuration_path(
+        'simple_centroid', args.difficulty
+    )
+    if args.output.exists() or (not args.smoke and args.configuration_output.exists()):
+        parser.error('Results or selected-configuration file already exists; choose new output paths')
+    return args
+
+
+def prepare_search(args):
     if args.smoke:
-        initial = [
-            {'shoot_distance': 1.2, 'centroid_tolerance': 0.3},
-            {'shoot_distance': 2.0, 'centroid_tolerance': 0.5},
-        ]
-        seeds = (INITIAL_SEEDS[:1], REFINEMENT_SEEDS[:1], DEVELOPMENT_CHECK_SEEDS[:1])
-        cap, limit, top_count = 1, 5000, 1
-    start = time.monotonic()
-    print(f'Output after all stages: {output}', flush=True)
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        first = evaluate(pool, 'Initial', 'simple_centroid', initial, seeds[0], cap, limit, args.difficulty)
-        top = [x['configuration'] for x in first[:top_count]]
-        refined = evaluate(pool, 'Refinement', 'simple_centroid', refine(top), seeds[1], cap, limit, args.difficulty)
-        winner = refined[0]['configuration']
-        final = evaluate(pool, 'Development check', 'simple_centroid', [winner], seeds[2], cap, limit, args.difficulty)[
-            0
-        ]
-    data = {
+        return {
+            'initial': [
+                {'shoot_distance': 1.2, 'centroid_tolerance': 0.3},
+                {'shoot_distance': 2.0, 'centroid_tolerance': 0.5},
+            ],
+            'initial_seeds': INITIAL_SEEDS[:1],
+            'refinement_seeds': REFINEMENT_SEEDS[:1],
+            'check_seeds': DEVELOPMENT_CHECK_SEEDS[:1],
+            'cap': 1,
+            'max_steps': 5000,
+            'finalists': 1,
+        }
+    return {
+        'initial': initial_grid(),
+        'initial_seeds': INITIAL_SEEDS,
+        'refinement_seeds': REFINEMENT_SEEDS,
+        'check_seeds': DEVELOPMENT_CHECK_SEEDS,
+        'cap': WAVE_CAP,
+        'max_steps': MAX_STEPS,
+        'finalists': 5,
+    }
+
+
+def run_initial_search(pool, plan, difficulty):
+    return evaluate(
+        pool,
+        'Initial',
+        'simple_centroid',
+        plan['initial'],
+        plan['initial_seeds'],
+        plan['cap'],
+        plan['max_steps'],
+        difficulty,
+    )
+
+
+def run_refinement(pool, plan, difficulty, initial):
+    top = [entry['configuration'] for entry in initial[: plan['finalists']]]
+    refined = evaluate(
+        pool,
+        'Refinement',
+        'simple_centroid',
+        refine(top),
+        plan['refinement_seeds'],
+        plan['cap'],
+        plan['max_steps'],
+        difficulty,
+    )
+    return top, refined
+
+
+def check_selected_configuration(pool, plan, difficulty, refined):
+    winner = refined[0]['configuration']
+    check = evaluate(
+        pool,
+        'Development check',
+        'simple_centroid',
+        [winner],
+        plan['check_seeds'],
+        plan['cap'],
+        plan['max_steps'],
+        difficulty,
+    )[0]
+    return winner, check
+
+
+def build_results(args, plan, started, initial, top, refined, winner, check):
+    seeds = {
+        'initial': plan['initial_seeds'],
+        'refinement': plan['refinement_seeds'],
+        'development_check': plan['check_seeds'],
+    }
+    return {
         'metadata': metadata(
             'simple_centroid',
-            {'initial': seeds[0], 'refinement': seeds[1], 'development_check': seeds[2]},
-            cap,
-            limit,
+            seeds,
+            plan['cap'],
+            plan['max_steps'],
             args.workers,
-            time.monotonic() - start,
+            time.monotonic() - started,
             args.smoke,
             'tuning_evaluation/simple_centroid_tuning_evaluation.py',
             args.difficulty,
         ),
         'ranking': 'highest cap rate; highest mean waves cleared; lowest mean lives lost; highest mean score; lowest mean ticks among capped games; ascending parameter values break exact ties',
-        'initial': first,
+        'initial': initial,
         'selected_for_refinement': top,
         'refinement': refined,
         'best_configuration': winner,
-        'development_check': final,
+        'development_check': check,
     }
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open('x') as stream:
+
+
+def save_results(args, data):
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open('x') as stream:
         json.dump(data, stream, indent=2, allow_nan=False)
         stream.write('\n')
-    print(f'Best: {winner}\nResults saved to {output}', flush=True)
+    print(f'Best: {data["best_configuration"]}\nResults saved to {args.output}', flush=True)
+    if not args.smoke:
+        save_selected_configuration(
+            args.configuration_output,
+            agent='simple_centroid',
+            difficulty=args.difficulty,
+            parameters=data['best_configuration'],
+        )
+
+
+def main():
+    args = parse_arguments()
+    plan = prepare_search(args)
+    started = time.monotonic()
+    print(f'Output after all stages: {args.output}', flush=True)
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        initial = run_initial_search(pool, plan, args.difficulty)
+        top, refined = run_refinement(pool, plan, args.difficulty, initial)
+        winner, check = check_selected_configuration(pool, plan, args.difficulty, refined)
+    data = build_results(args, plan, started, initial, top, refined, winner, check)
+    save_results(args, data)
 
 
 if __name__ == '__main__':

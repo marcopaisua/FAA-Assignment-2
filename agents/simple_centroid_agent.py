@@ -6,6 +6,7 @@ import math
 from typing import Any, Mapping
 
 from agents.base_agent import BaseAgent
+from agents.selected_config import load_selected_configuration
 from agents.centroid_agent import DEFAULT_SHOOT_DISTANCE
 
 DEFAULT_TOLERANCE = 0.5
@@ -64,11 +65,11 @@ class SimpleCentroidAgent(BaseAgent):
         return choose_action(self.current_state, self.shoot_distance, self.centroid_tolerance)
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Follow the unweighted centroid and shoot nearby attackers')
     parser.add_argument('--uri', '-u', default='ws://localhost:8765/ws', help='Game WebSocket URI')
-    parser.add_argument('--shoot-distance', type=float, default=DEFAULT_SHOOT_DISTANCE)
-    parser.add_argument('--centroid-tolerance', type=float, default=DEFAULT_TOLERANCE)
+    parser.add_argument('--shoot-distance', type=float, default=None)
+    parser.add_argument('--centroid-tolerance', type=float, default=None)
     parser.add_argument(
         '--seed',
         '-s',
@@ -76,11 +77,25 @@ def main() -> None:
         default=None,
         help='Accepted for launcher compatibility; this policy uses no randomness',
     )
-    args = parser.parse_args()
+    parser.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
+    args = parser.parse_args(argv)
+    try:
+        selected = load_selected_configuration('simple_centroid', args.difficulty)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.shoot_distance is None:
+        args.shoot_distance = selected['shoot_distance']
+    if args.centroid_tolerance is None:
+        args.centroid_tolerance = selected['centroid_tolerance']
     if not math.isfinite(args.shoot_distance) or args.shoot_distance <= 0:
         parser.error('--shoot-distance must be finite and positive')
     if not math.isfinite(args.centroid_tolerance) or args.centroid_tolerance < 0:
         parser.error('--centroid-tolerance must be finite and non-negative')
+    return args
+
+
+def main() -> None:
+    args = parse_args()
     asyncio.run(
         SimpleCentroidAgent(
             server_uri=args.uri, shoot_distance=args.shoot_distance, centroid_tolerance=args.centroid_tolerance

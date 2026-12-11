@@ -162,49 +162,51 @@ function renderControls() {
     playBtn.dataset.mode = agentSelect.value;
     overlayBtn.disabled = !enabled || !connected;
     const activeName = busy ? latestState.agent_name : agentSelect.textContent;
-    const kind = busy
-        ? activeName === 'Centroid agent' && latestState.control_mode === 'automatic'
-            ? 'weighted'
-            : activeName === 'Simple centroid agent' && latestState.control_mode === 'automatic'
-              ? 'simple'
-              : activeName === 'Random agent' && latestState.control_mode === 'automatic'
-                ? 'random'
-                : activeName === 'PPO agent' && latestState.control_mode === 'automatic'
-                  ? 'ppo'
-                  : latestState.control_mode === 'manual'
-                    ? 'manual'
-                    : 'external'
-        : agentSelect.value === 'centroid'
-          ? 'weighted'
-          : agentSelect.value === 'simple_centroid'
-            ? 'simple'
-            : agentSelect.value === 'random'
-              ? 'random'
-              : agentSelect.value === 'ppo'
-                ? 'ppo'
-                : 'manual';
+    const selectedKinds = {
+        centroid: 'weighted',
+        simple_centroid: 'simple',
+        random: 'random',
+        ppo: 'ppo',
+    };
+    const runningKinds = {
+        'Centroid agent': 'weighted',
+        'Simple centroid agent': 'simple',
+        'Random agent': 'random',
+        'PPO agent': 'ppo',
+    };
+    let kind = selectedKinds[agentSelect.value] || 'manual';
+    if (busy) {
+        if (latestState.control_mode === 'automatic') {
+            kind = runningKinds[activeName] || 'external';
+        } else {
+            kind = latestState.control_mode === 'manual' ? 'manual' : 'external';
+        }
+    }
     const overlay = latestState?.overlay;
     const centroidAgent = kind === 'weighted' || kind === 'simple';
     document.getElementById('overlay-details').hidden = !centroidAgent;
     document.getElementById('overlay-centroid-label').textContent =
         kind === 'simple' ? 'Unweighted centroid' : 'Weighted centroid';
     const legalCount = latestState?.valid_actions?.length ?? 0;
-    document.getElementById('overlay-state').textContent =
-        overlay && centroidAgent
-            ? overlay.holding
-                ? kind === 'weighted'
-                    ? 'Holding during attack'
-                    : 'Tracking during attack'
-                : 'Tracking centroid'
-            : centroidAgent
-              ? `Start ${activeName} to see its overlay.`
-              : kind === 'random'
-                ? `Random agent chooses among legal actions and idle. ${busy ? `${legalCount} actions available.` : 'Start a run to see available actions.'}`
-                : kind === 'ppo'
-                  ? 'PPO uses its trained policy to choose actions from the game state.'
-                  : kind === 'manual'
-                    ? `Manual control: move with A/D or arrows; shoot with Space. ${busy ? `${legalCount} actions available.` : ''}`
-                    : 'External agent: its decision process is not available.';
+    let overlayMessage;
+    if (overlay && centroidAgent) {
+        overlayMessage = overlay.holding
+            ? kind === 'weighted'
+                ? 'Holding during attack'
+                : 'Tracking during attack'
+            : 'Tracking centroid';
+    } else if (centroidAgent) {
+        overlayMessage = `Start ${activeName} to see its overlay.`;
+    } else if (kind === 'random') {
+        overlayMessage = `Random agent chooses among legal actions and idle. ${busy ? `${legalCount} actions available.` : 'Start a run to see available actions.'}`;
+    } else if (kind === 'ppo') {
+        overlayMessage = 'PPO uses its trained policy to choose actions from the game state.';
+    } else if (kind === 'manual') {
+        overlayMessage = `Manual control: move with A/D or arrows; shoot with Space. ${busy ? `${legalCount} actions available.` : ''}`;
+    } else {
+        overlayMessage = 'External agent: its decision process is not available.';
+    }
+    document.getElementById('overlay-state').textContent = overlayMessage;
     const waveSettingsLocked = !enabled || !connected || busy || !!manualSocket || pendingAutomatic || starting;
     startWaveToggle.disabled = waveSettingsLocked;
     waveCapToggle.disabled = waveSettingsLocked;
@@ -274,7 +276,8 @@ client.onSetup = (data) => {
 client.onUpdate = (data) => {
     const previous = latestState;
     latestState = data;
-    document.getElementById('version-label').textContent = `CUSTOM · ${data.difficulty === 'hard' ? 'HARD' : 'STANDARD'}`;
+    document.getElementById('version-label').textContent =
+        `CUSTOM · ${data.difficulty === 'hard' ? 'HARD' : 'STANDARD'}`;
     if (!waveControlsInitialised && data.ui_controls) {
         startWaveToggle.checked = (data.start_wave ?? 1) !== 1;
         waveCapToggle.checked = data.wave_cap != null;

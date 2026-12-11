@@ -210,6 +210,7 @@ class TestSameAgentResults(unittest.IsolatedAsyncioTestCase):
         from agents.centroid_agent import CentroidAgent
         from agents.simple_centroid_agent import SimpleCentroidAgent
         from agents.dummy_agent import DummyAgent
+        from agents.selected_config import load_selected_configuration
 
         # A long deterministic simulation does not await wall-clock I/O.
         asyncio.get_running_loop().set_debug(False)
@@ -224,10 +225,16 @@ class TestSameAgentResults(unittest.IsolatedAsyncioTestCase):
                         await reference.on_player_connect(1)
                         await custom.on_player_connect(1)
                         factory = (
-                            (lambda: CentroidAgent())
+                            (lambda: CentroidAgent(**load_selected_configuration('centroid', 'standard')))
                             if name == 'weighted'
                             else (
-                                (lambda: SimpleCentroidAgent()) if name == 'simple' else (lambda: DummyAgent(seed=seed))
+                                (
+                                    lambda: SimpleCentroidAgent(
+                                        **load_selected_configuration('simple_centroid', 'standard')
+                                    )
+                                )
+                                if name == 'simple'
+                                else (lambda: DummyAgent(seed=seed))
                             )
                         )
                         agents = (factory(), factory())

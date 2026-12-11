@@ -129,13 +129,28 @@ can lead to different events. The server and agent also run independently, so
 real-time connection timing may change results. Repeat selected games through
 the professor's server and report any differences from these fast runs.
 
+## Selected configuration files
+
+After a complete centroid tuning run, the selected settings are written to `configurations/centroid_standard.json`,
+`configurations/centroid_hard.json`, `configurations/simple_centroid_standard.json`
+or `configurations/simple_centroid_hard.json`, depending on the agent and mode.
+The full run remains in `tuning_evaluation/results/`. Selected configuration files
+can be committed; the detailed results are Git-ignored.
+
+Smoke runs never save selected configurations. Files are not overwritten on a
+repeat run: provide both `--output` and `--configuration-output` paths as needed.
+The custom interface automatically loads the selected settings matching its
+difficulty. A separately launched agent loads standard settings by default; pass
+`--difficulty hard` for the hard-mode server. CLI parameter options can override
+those settings; use `--equal-weight` to override the weighted centroid's offset.
+
 ## Agent parameters and what we tune
 
 | Agent | Behaviour or training parameters | Tuned here and why |
 |---|---|---|
 | Random | No behaviour settings; its separate random generator uses the game seed | Nothing: it is the unchanged baseline |
-| Simple centroid | Shooting distance 1.9 cells; movement tolerance 0.5 cells | Both: test when to shoot and how close to follow the mean |
-| Weighted centroid | Shooting distance 1.9; tolerance 0.4; weight offset 1; exponent fixed at 1 | Distance, tolerance and offset/equal weighting: test interception, positioning and relative influence of low aliens |
+| Simple centroid | Selected shooting distance 1.9 cells; movement tolerance 0.8 cells in both modes | Both: test when to shoot and how close to follow the mean |
+| Weighted centroid | Standard: 1.9 / 0.4 / 1; hard: 2.2 / 0.2 / 4 (distance / tolerance / offset); exponent fixed at 1 | Distance, tolerance and offset/equal weighting: test interception, positioning and relative influence of low aliens |
 | PPO | Network, rewards, decision interval and training settings below | Initially gamma and learning rate only: test the value of future rewards and update size using three configurations |
 
 PPO's reward, input features, two 64-neuron layers, three-tick decision interval
@@ -148,8 +163,8 @@ with other training seeds to assess variation.
 ## Weighted centroid
 
 The agent holds during dives, shoots nearby divers and otherwise follows the
-height-weighted alien centroid. Current defaults are shooting distance 1.9,
-tolerance 0.4 and weight offset 1. See the [design record](../docs/agent-design.md).
+height-weighted alien centroid. Selected standard settings are shooting distance 1.9,
+tolerance 0.4 and weight offset 1; hard settings are 2.2, 0.2 and 4. See the [design record](../docs/agent-design.md).
 
 1. Test 96 combinations: shooting distance 1.2–2.6 in steps of 0.2; movement
    tolerance 0.3, 0.5 or 0.7; weight offset 1, 2 or 4, or equal weights. The
@@ -158,20 +173,22 @@ tolerance 0.4 and weight offset 1. See the [design record](../docs/agent-design.
    ±0.1 while retaining its weight choice. Remove invalid and duplicate combinations.
 3. Evaluate only the best refined configuration on the development-check seeds.
 
-Rank configurations by: (1) the highest percentage reaching the cap, (2) the
-fewest lives lost on average, then (3) the fewest ticks on average among games
-that reached the cap. If none reach the cap, the third measure is tied. Break
-remaining ties by lower distance, tolerance and weight offset, in that order;
-equal weighting comes before numeric offsets.
+Rank configurations by: (1) the highest percentage reaching the cap and (2) the
+fewest lives lost on average. When none of a configuration's runs reach the cap,
+use the highest mean waves and then score to distinguish otherwise tied results.
+For cap-reaching configurations, the next measure is the fewest mean ticks among
+capped games. Break remaining ties by lower distance, tolerance and weight offset,
+in that order; equal weighting comes before numeric offsets. This makes the hard
+mode search informative even when every game ends before the cap.
 
-The current starting values are **1.9 / 0.4 / 1**. A new search will evaluate
-the parameter grid under the seed policy above.
+The selected values are **1.9 / 0.4 / 1** for standard and **2.2 / 0.2 / 4**
+for hard mode. A new search uses the parameter grid and seed policy above.
 
 ## Simple centroid
 
 This baseline tracks the unweighted centroid, moves even during dives, shoots
 when no alien dives and shoots only nearby divers during attacks. Shooting has
-priority over movement. Its unchanged defaults are distance 1.9 and tolerance 0.5.
+priority over movement. Its selected settings in both modes are distance 1.9 and tolerance 0.8.
 
 1. Test 24 combinations: shooting distance 1.2–2.6 in steps of 0.2 and tolerance
    0.3, 0.5 or 0.7.
@@ -185,10 +202,9 @@ highest average score, then (5) the fewest ticks on average among games that
 reached the cap. Break remaining ties by lower distance, then lower tolerance.
 Waves and score help distinguish agents that lose before reaching the cap.
 
-The script reports its selected configuration without changing the agent's
-current defaults. To run a chosen configuration, pass `--shoot-distance` and
-`--centroid-tolerance` to `python -m agents.simple_centroid_agent`. The custom
-UI uses the defaults.
+The script saves its selected configuration; the custom interface loads the
+matching file at launch. Separate launches default to standard and support
+`--difficulty hard`, `--shoot-distance` and `--centroid-tolerance`.
 
 ## Random baseline
 

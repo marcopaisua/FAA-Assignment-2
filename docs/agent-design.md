@@ -79,19 +79,19 @@ same factor multiplies every alien's weight.
 The ship holds position during a dive, so weighting affects where it moves
 between attacks. Whether weighting improves results still needs to be tested.
 
-## Current parameters
+## Selected parameters
 
-| Parameter | Current value | Status |
-|---|---:|---|
-| Shooting distance | 1.9 cells | Starting value; assess in the new search |
-| Centroid tolerance | 0.4 cells | Starting value; can cause oscillation |
-| Weight offset `c` | 1.0 cell | Starting value; assess in the new search |
-| Weight exponent `p` | 1 | Fixed; not tuned |
+| Parameter | Standard | Hard |
+|---|---:|---:|
+| Shooting distance | 1.9 cells | 2.2 cells |
+| Centroid tolerance | 0.4 cells | 0.2 cells |
+| Weight offset `c` | 1 | 4 |
+| Weight exponent `p` | 1 (fixed) | 1 (fixed) |
 
-`--shoot-distance` and `--centroid-tolerance` are configurable when launching the
-agent. The custom UI launches the defaults. Use `--weight-offset` to set the
-offset or `--equal-weight` for equal weights. The exponent is fixed at 1.
-The policy itself is deterministic; its accepted `--seed` is for launcher
+The custom interface loads the matching selected JSON file when launching the
+agent. Separate launches use standard settings unless given `--difficulty hard`.
+Command-line parameters override the selected settings; `--equal-weight` uses
+equal weights. The policy is deterministic; its accepted `--seed` is for launcher
 compatibility. The game server's seed controls game randomness.
 
 ## Simple scripted baseline
@@ -99,15 +99,15 @@ compatibility. The game server's seed controls game randomness.
 A separate `agents/simple_centroid_agent.py` baseline gives every active alien
 an equal weight and tracks their mean x position even during a dive. With no
 diver, it shoots whenever shooting is legal; during a dive, it shoots only
-when an attacker is within the weighted agent's default distance (currently
-1.9 cells). It continues tracking during attacks, including while waiting to shoot. It stops
-moving within 0.5 cells of the target, and shooting takes priority over moving.
+when an attacker is within its selected distance (1.9 cells in both modes).
+It continues tracking during attacks, including while waiting to shoot. Its
+selected movement tolerance is 0.8 cells in both modes, and shooting takes priority over moving.
 The two policies differ in several ways, so a comparison cannot show the effect
 of weighting alone.
 
 ## Tuning
 
-The current parameters are starting values. The [tuning guide](../tuning_evaluation/tuning_evaluation.md)
+The selected parameters came from development tuning. The [tuning guide](../tuning_evaluation/tuning_evaluation.md)
 explains the search, evaluation method and seeds. A tolerance of 0.4 can cause
 back-and-forth movement near cell boundaries.
 

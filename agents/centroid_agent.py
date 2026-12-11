@@ -10,6 +10,7 @@ import math
 from typing import Any, Mapping
 
 from agents.base_agent import BaseAgent
+from agents.selected_config import load_selected_configuration
 
 DEFAULT_SHOOT_DISTANCE = 1.9
 DEFAULT_CENTROID_TOLERANCE = 0.4
@@ -98,20 +99,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--shoot-distance",
         type=float,
-        default=DEFAULT_SHOOT_DISTANCE,
-        help="Shoot when a diving alien is within this many grid cells (default: 1.9)",
+        default=None,
+        help="Override the selected shooting distance",
     )
     parser.add_argument(
         "--centroid-tolerance",
         type=float,
-        default=DEFAULT_CENTROID_TOLERANCE,
-        help="Idle this close to the horizontal centroid; minimum 0 (default: 0.4)",
+        default=None,
+        help="Override the selected movement tolerance",
     )
     parser.add_argument(
         "--weight-offset",
         type=float,
-        default=DEFAULT_WEIGHT_OFFSET,
-        help="Positive height-weighting offset (default: 1)",
+        default=None,
+        help="Override the selected height-weighting offset",
     )
     parser.add_argument("--equal-weight", action="store_true", help="Use equal alien weights")
     parser.add_argument(
@@ -121,12 +122,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Accepted for launcher compatibility; this policy uses no randomness",
     )
+    parser.add_argument("--difficulty", choices=("standard", "hard"), default="standard")
     args = parser.parse_args(argv)
+    try:
+        selected = load_selected_configuration('centroid', args.difficulty)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.shoot_distance is None:
+        args.shoot_distance = selected['shoot_distance']
+    if args.centroid_tolerance is None:
+        args.centroid_tolerance = selected['centroid_tolerance']
+    if args.weight_offset is None:
+        args.weight_offset = selected['weight_offset']
+        if args.weight_offset is None:
+            args.equal_weight = True
     if not math.isfinite(args.shoot_distance) or args.shoot_distance <= 0:
         parser.error("--shoot-distance must be finite and greater than zero")
     if not math.isfinite(args.centroid_tolerance) or args.centroid_tolerance < 0:
         parser.error("--centroid-tolerance must be finite and non-negative")
-    if not math.isfinite(args.weight_offset) or args.weight_offset <= 0:
+    if args.weight_offset is not None and (not math.isfinite(args.weight_offset) or args.weight_offset <= 0):
         parser.error("--weight-offset must be finite and greater than zero")
     return args
 

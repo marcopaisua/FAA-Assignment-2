@@ -12,6 +12,7 @@ A formal evaluation and baseline comparison remain to be completed.
 .
 ├── Assignment Brief.pdf
 ├── agents/               # One shared copy of all agent code
+├── configurations/       # Selected scripted-agent settings per difficulty
 ├── ppo/                  # PPO inputs, training environment and script
 ├── models/               # Trained models and their settings
 ├── hard_game/            # Optional harder progression and smooth formation motion
@@ -93,7 +94,7 @@ Use **Show agent overlay** to inspect either centroid agent’s target, movement
 tolerance and shooting-distance circle during a custom-launched run. Manual and
 Random modes show their controls or decision rule and available-action count;
 they have no centroid target or shooting threshold. The overlay is a visual aid,
-disabled by default, and uses the centroid agents' default parameters.
+disabled by default, and reflects the selected parameters used by the running agent.
 
 History is stored in this browser tab’s session storage, so it survives reloads
 and server restarts in the same tab. Closing the tab normally ends the session.
@@ -132,8 +133,9 @@ python -m agents.simple_centroid_agent --uri ws://localhost:8765/ws
 The agent follows the unweighted mean horizontal position of active aliens,
 including during dives. When no alien is diving, it shoots whenever shooting is
 legal. During an attack it shoots only when a diver is within the weighted
-agent's default shooting distance (currently 1.9 cells); otherwise it continues
-to track the centroid. It holds within 0.5 cells of the mean to avoid oscillation.
+selected shooting distance (currently 1.9 cells); otherwise it continues
+to track the centroid. Its selected movement tolerance is currently 0.8 cells
+in both difficulty modes.
 Shooting takes priority over movement because the server accepts one action at a
 time. The deterministic policy accepts `--seed` for launcher compatibility and
 has not yet been formally evaluated.
@@ -144,7 +146,7 @@ and evaluating the supplied random agent on the shared development-check seeds.
 ## Centroid and proximity agent
 
 The [design record](docs/agent-design.md) covers the policy and its current
-starting parameters. Fresh tuning and evaluation are still required.
+selected parameters. Final evaluation is still required.
 
 Select **Centroid agent** in the custom UI and press Play, or run the same shared
 agent against either server from the repository root:
@@ -156,25 +158,26 @@ python -m agents.centroid_agent --uri ws://localhost:8765/ws
 The action priorities are:
 
 1. **Any active attacker:** hold position. Shoot only if a diving alien is within
-   **1.9 grid cells** and shooting is available; otherwise idle. This also applies
+   the selected shooting distance and shooting is available; otherwise idle. This also applies
    while an attacker is still far away or the gun is cooling down. Proximity is
    straight-line distance; horizontal alignment is deliberately not checked.
 2. **No attacker:** move towards the height-weighted horizontal centroid of all
-   active aliens. Each weight is `1 / (height above player + 1)`; the offset
-   prevents extreme weights near the ship. Idle within **0.4 cells** of that
-   centroid, or if movement is unavailable. The agent does not shoot freely.
+   active aliens. Each weight is `1 / (height above player + offset)`; the offset
+   prevents extreme weights near the ship. Idle within the selected tolerance of
+   that centroid, or if movement is unavailable. The agent does not shoot freely.
 
-The policy has no dodging, prediction or random action selection. Its starting
-parameters can be configured:
+The policy has no dodging, prediction or random action selection. The selected
+settings are loaded from `configurations/` automatically. They can be overridden:
 
 ```bash
 python -m agents.centroid_agent --shoot-distance 2 --centroid-tolerance 0.5
 ```
 
-The 0.4-cell tolerance can cause back-and-forth movement near cell
-boundaries; movement was not used as a selection criterion. The agent accepts `--seed`
-for launcher compatibility but does not use randomness; the server seed still
-controls the game. The custom selector uses the defaults above.
+The agent accepts `--seed` for launcher compatibility but does not use randomness;
+the server seed still controls the game. The custom selector loads the configuration
+matching its server difficulty. A separately launched agent defaults to standard;
+pass `--difficulty hard` when connecting to the hard-mode custom server. Missing
+or invalid selected configurations are reported rather than silently ignored.
 
 The [tuning and evaluation guide](tuning_evaluation/tuning_evaluation.md) defines
 shared training, development and final seed ranges and explains each search.
@@ -392,8 +395,8 @@ python -m unittest discover -s tests -v
 
 ## Remaining work
 
-The weighted centroid agent is implemented. Fresh tuning, a baseline comparison
-and a full-game professor-server reproducibility check remain to be completed.
+Both centroid agents have been tuned on standard and hard difficulty. A final
+baseline comparison and full-game professor-server reproducibility check remain.
 
 - **Train and tune PPO:** compare the initial configurations and independent
   training seeds, then select and record a model. Keep the random and simple
