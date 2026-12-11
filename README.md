@@ -20,7 +20,7 @@ A formal evaluation and baseline comparison remain to be completed.
 ├── professor_interface/  # Reference server, original viewer and tests
 ├── custom_interface/     # Custom server and browser UI
 ├── docs/                 # Agent design and decisions
-├── tuning_evaluation/    # Evaluation scripts, guide and local results
+├── tuning/               # Tuning scripts, guide and results
 ├── pyproject.toml        # Shared project installation
 ├── .gitignore
 └── .editorconfig
@@ -140,8 +140,8 @@ Shooting takes priority over movement because the server accepts one action at a
 time. The deterministic policy accepts `--seed` for launcher compatibility and
 has not yet been formally evaluated.
 
-The [baseline evaluation guide](tuning_evaluation/tuning_evaluation.md) covers tuning this agent
-and evaluating the supplied random agent on the shared development-check seeds.
+The [tuning guide](tuning/tuning.md) covers tuning this agent. The random
+baseline will be evaluated in the final comparison.
 
 ## Centroid and proximity agent
 
@@ -179,7 +179,7 @@ matching its server difficulty. A separately launched agent defaults to standard
 pass `--difficulty hard` when connecting to the hard-mode custom server. Missing
 or invalid selected configurations are reported rather than silently ignored.
 
-The [tuning and evaluation guide](tuning_evaluation/tuning_evaluation.md) defines
+The [tuning guide](tuning/tuning.md) defines
 shared training, development and final seed ranges and explains each search.
 
 ## PPO agent
@@ -194,10 +194,9 @@ PPO learns a policy from game rewards. Install its optional dependencies with
 - Trained models and their settings are stored in `models/` and can be committed.
   `models/ppo.zip` is an initial model trained on the standard game; it is not
   yet a final tuned model. See [model details](models/README.md).
-- Evaluate: `python tuning_evaluation/ppo_tuning_evaluation.py --model models/ppo.zip`
-- Tune three initial configurations: `python tuning_evaluation/ppo_tuning_evaluation.py --tune`
+- Tune three initial configurations: `python tuning/ppo_tuning.py`
 
-See the [tuning and evaluation guide](tuning_evaluation/tuning_evaluation.md) for seed
+See the [tuning guide](tuning/tuning.md) for seed
 ranges, rewards, options and interpretation. The live agent acts once per three
 received state messages; real-time network scheduling can differ from the fast runner.
 
@@ -294,7 +293,7 @@ the standard game even during waves 1–5. Existing diving aliens keep the speed
 assigned when their dive started, as in the original.
 
 The custom server selects the variant with `--difficulty hard`; the fast
-training and evaluation scripts accept the same flag. Both default to standard.
+tuning scripts accept the same flag. They default to standard.
 The professor's original live server runs standard only. Include the movement
 fix as well as the harder progression when interpreting a standard-versus-hard
 comparison. Full comparative evaluations are still to be run.
@@ -333,7 +332,7 @@ summary metrics. Manual runs remain unlimited by default.
 The custom UI cap is an interactive convenience. The live comparison script
 observes each real server and stops its run after the requested number of waves; it does not change the professor's server.
 
-The tuning and evaluation scripts use the selected game logic directly, without
+The tuning scripts use the selected game logic directly, without
 either server or a browser, so games run as fast as the computer allows. Use the same
 seeds, game rules and stopping limits when comparing agents. Scripted agents decide
 every tick; PPO decides every three ticks. Repeat selected games through the real-time
@@ -408,13 +407,13 @@ baseline comparison and full-game professor-server reproducibility check remain.
   own seed. Verify the final seeds have not influenced model or protocol choices.
   Report score, waves cleared, lives lost, mean and spread, capped runs and failures.
   The 200-wave cap and 200,000-tick limit are evaluation choices, not natural
-  game-over results. See [baseline results](tuning_evaluation/tuning_evaluation.md).
+  game-over results. See the [tuning guide](tuning/tuning.md).
 - **Verify live-server reproducibility:** use the comparison script to stop at
   the cap without modifying the professor server. Repeat selected seeded games
   through the real WebSocket connection, compare the outcomes and document any
   differences from the fast direct-logic runner. A short connection check passed;
   full-game matching has not been established.
-- **Keep the results:** files under `tuning_evaluation/results/` are local and
+- **Keep the results:** files under `tuning/results/` are local and
   Git-ignored. Decide which files to include in the submission. Record the code
   version, dependencies, commands, seeds and parameters used.
 - **Finish the README/report:** complete group identification and topic-email

@@ -1,7 +1,7 @@
 # Agent design decisions
 
 This record describes the scripted centroid agents and PPO. Their shared tuning
-and evaluation procedure is in the [tuning guide](../tuning_evaluation/tuning_evaluation.md).
+procedure is in the [tuning guide](../tuning/tuning.md).
 
 ## Weighted centroid agent
 
@@ -107,7 +107,7 @@ of weighting alone.
 
 ## Tuning
 
-The selected parameters came from development tuning. The [tuning guide](../tuning_evaluation/tuning_evaluation.md)
+The selected parameters came from development tuning. The [tuning guide](../tuning/tuning.md)
 explains the search, evaluation method and seeds. A tolerance of 0.4 can cause
 back-and-forth movement near cell boundaries.
 
@@ -189,5 +189,5 @@ training and is separate from the game's score.
 The initial PPO model has separate policy and value networks, each with two
 hidden layers of 64 neurons. Initial settings are learning rate 0.0003, discount
 factor 0.995, entropy coefficient 0.01, 1,024 decisions per rollout, batch size
-128 and five optimisation epochs. See the [tuning guide](../tuning_evaluation/tuning_evaluation.md#ppo)
+128 and five optimisation epochs. See the [tuning guide](../tuning/tuning.md#ppo)
 for training limits, candidate settings, seeds and results.

@@ -44,7 +44,7 @@ coverage.xml
 
 # Local experiment outputs
 /runs/
-/tuning_evaluation/results/
+/tuning/results/
 /custom_interface/checkpoints/
 /custom_interface/runs/
 /professor_interface/checkpoints/

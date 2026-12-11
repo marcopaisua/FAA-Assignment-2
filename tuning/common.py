@@ -1,8 +1,6 @@
-"""Shared, synchronous evaluation of the supplied baseline agents."""
+"""Shared runners and summaries for agent tuning."""
 
-import asyncio
 import hashlib
-import logging
 import platform
 import statistics
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -10,7 +8,6 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from agents.dummy_agent import DummyAgent
 from agents.simple_centroid_agent import choose_action
 from hard_game import game_class
 
@@ -22,24 +19,18 @@ FINAL_SEEDS = tuple(range(2000, 3000))
 FINAL_COMPARISON_SEEDS = FINAL_SEEDS[:100]
 INITIAL_SEEDS = tuple(range(1000, 1030))
 REFINEMENT_SEEDS = tuple(range(1100, 1130))
-DEVELOPMENT_CHECK_SEEDS = tuple(range(1500, 1600))
 FPS, WAVE_CAP, MAX_STEPS = 30, 200, 200000
 
 
-async def game(agent, configuration, seed, wave_cap, max_steps, difficulty='standard'):
+def run_game(agent, configuration, seed, wave_cap, max_steps, difficulty='standard'):
     """Run one baseline game directly against the professor's simulation."""
     game = game_class(difficulty)(seed=seed, fps=FPS)
-    random_agent = DummyAgent(seed=seed) if agent == 'random' else None
-    if random_agent:
-        logging.getLogger().setLevel(logging.WARNING)
+    if agent != 'simple_centroid':
+        raise ValueError(f'Unsupported agent: {agent}')
     moves = shots = 0
     for step in range(1, max_steps + 1):
         state = game.get_state()
-        if random_agent:
-            random_agent.current_state = state
-            action = await random_agent.deliberate()
-        else:
-            action = choose_action(state, configuration['shoot_distance'], configuration['centroid_tolerance'])
+        action = choose_action(state, configuration['shoot_distance'], configuration['centroid_tolerance'])
         if action:
             if action not in state['valid_actions']:
                 raise RuntimeError(f'Illegal action {action} for seed {seed}')
@@ -57,7 +48,7 @@ async def game(agent, configuration, seed, wave_cap, max_steps, difficulty='stan
     ending = 'game_over' if game.game_over else 'wave_cap' if game.wave >= wave_cap + 1 else 'step_limit'
     return {
         'seed': seed,
-        'agent_seed': seed if random_agent else None,
+        'agent_seed': None,
         'score': game.score,
         'waves_cleared': game.wave - 1,
         'lives_lost': 3 - game.lives,
@@ -66,10 +57,6 @@ async def game(agent, configuration, seed, wave_cap, max_steps, difficulty='stan
         'shots': shots,
         'ending': ending,
     }
-
-
-def run_game(agent, configuration, seed, wave_cap, max_steps, difficulty='standard'):
-    return asyncio.run(game(agent, configuration, seed, wave_cap, max_steps, difficulty))
 
 
 def summarise(configuration, games):
@@ -144,9 +131,9 @@ def evaluate(pool, stage, agent, configs, seeds, cap, max_steps, difficulty='sta
 def metadata(agent, seeds, cap, max_steps, workers, elapsed, smoke, script, difficulty='standard'):
     names = [
         script,
-        'tuning_evaluation/common.py',
+        'tuning/common.py',
         'professor_interface/server/logic.py',
-        f'agents/{"dummy_agent" if agent == "random" else "simple_centroid_agent"}.py',
+        'agents/simple_centroid_agent.py',
         'agents/base_agent.py',
     ]
     if difficulty == 'hard':
@@ -158,9 +145,9 @@ def metadata(agent, seeds, cap, max_steps, workers, elapsed, smoke, script, diff
         'agent': agent,
         'difficulty': difficulty,
         'smoke': smoke,
-        'method': 'direct reference game logic; agent decision then 1/30 second tick; no websocket',
+        'method': 'selected game logic; agent decision then 1/30 second tick; no websocket',
         'game_seed_policy': 'one game per listed seed',
-        'agent_seed_policy': 'agent seed equals game seed' if agent == 'random' else 'deterministic agent',
+        'agent_seed_policy': 'deterministic agent',
         'seed_sets': seeds,
         'fps': FPS,
         'wave_cap_cleared': cap,

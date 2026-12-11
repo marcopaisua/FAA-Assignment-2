@@ -22,6 +22,6 @@ python -m ppo.train --output models/ppo-hard.zip --difficulty hard
 python -m agents.ppo_agent --model models/ppo-hard.zip
 ```
 
-Evaluation results remain in the Git-ignored `tuning_evaluation/results/`
+Tuning results remain in the Git-ignored `tuning/results/`
 folder. Retain the results and code revision needed to explain and reproduce
 any model submitted.

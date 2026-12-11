@@ -1,4 +1,4 @@
-"""Tune the simple centroid baseline and evaluate the winner on separate development seeds."""
+"""Tune the simple centroid baseline using two development seed sets."""
 
 import argparse
 import itertools
@@ -13,10 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from tuning_evaluation.common import (
+from tuning.common import (
     INITIAL_SEEDS,
     REFINEMENT_SEEDS,
-    DEVELOPMENT_CHECK_SEEDS,
     WAVE_CAP,
     MAX_STEPS,
     evaluate,
@@ -59,7 +58,7 @@ def parse_arguments():
     args.output = (
         args.output
         or ROOT
-        / 'tuning_evaluation'
+        / 'tuning'
         / 'results'
         / f'simple-centroid-{args.difficulty}-{datetime.now().strftime("%Y%m%d-%H%M%S-%f")}.json'
     )
@@ -80,7 +79,6 @@ def prepare_search(args):
             ],
             'initial_seeds': INITIAL_SEEDS[:1],
             'refinement_seeds': REFINEMENT_SEEDS[:1],
-            'check_seeds': DEVELOPMENT_CHECK_SEEDS[:1],
             'cap': 1,
             'max_steps': 5000,
             'finalists': 1,
@@ -89,7 +87,6 @@ def prepare_search(args):
         'initial': initial_grid(),
         'initial_seeds': INITIAL_SEEDS,
         'refinement_seeds': REFINEMENT_SEEDS,
-        'check_seeds': DEVELOPMENT_CHECK_SEEDS,
         'cap': WAVE_CAP,
         'max_steps': MAX_STEPS,
         'finalists': 5,
@@ -124,26 +121,10 @@ def run_refinement(pool, plan, difficulty, initial):
     return top, refined
 
 
-def check_selected_configuration(pool, plan, difficulty, refined):
-    winner = refined[0]['configuration']
-    check = evaluate(
-        pool,
-        'Development check',
-        'simple_centroid',
-        [winner],
-        plan['check_seeds'],
-        plan['cap'],
-        plan['max_steps'],
-        difficulty,
-    )[0]
-    return winner, check
-
-
-def build_results(args, plan, started, initial, top, refined, winner, check):
+def build_results(args, plan, started, initial, top, refined):
     seeds = {
         'initial': plan['initial_seeds'],
         'refinement': plan['refinement_seeds'],
-        'development_check': plan['check_seeds'],
     }
     return {
         'metadata': metadata(
@@ -154,15 +135,14 @@ def build_results(args, plan, started, initial, top, refined, winner, check):
             args.workers,
             time.monotonic() - started,
             args.smoke,
-            'tuning_evaluation/simple_centroid_tuning_evaluation.py',
+            'tuning/simple_centroid_tuning.py',
             args.difficulty,
         ),
         'ranking': 'highest cap rate; highest mean waves cleared; lowest mean lives lost; highest mean score; lowest mean ticks among capped games; ascending parameter values break exact ties',
         'initial': initial,
         'selected_for_refinement': top,
         'refinement': refined,
-        'best_configuration': winner,
-        'development_check': check,
+        'best_configuration': refined[0]['configuration'],
     }
 
 
@@ -189,8 +169,7 @@ def main():
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         initial = run_initial_search(pool, plan, args.difficulty)
         top, refined = run_refinement(pool, plan, args.difficulty, initial)
-        winner, check = check_selected_configuration(pool, plan, args.difficulty, refined)
-    data = build_results(args, plan, started, initial, top, refined, winner, check)
+    data = build_results(args, plan, started, initial, top, refined)
     save_results(args, data)
 
 

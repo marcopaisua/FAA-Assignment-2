@@ -1,4 +1,4 @@
-"""Tune the centroid controller with paired development seeds and a separate development check."""
+"""Tune the centroid controller with paired development seeds."""
 
 import argparse
 import hashlib
@@ -14,7 +14,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
-# Permit `python tuning_evaluation/centroid_tuning_evaluation.py` from the repository root.
+# Permit `python tuning/centroid_tuning.py` from the repository root.
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -22,10 +22,9 @@ if str(ROOT) not in sys.path:
 import numpy as np
 from agents.centroid_agent import choose_action
 from hard_game import game_class
-from tuning_evaluation.common import (
+from tuning.common import (
     INITIAL_SEEDS,
     REFINEMENT_SEEDS,
-    DEVELOPMENT_CHECK_SEEDS,
     FPS,
     WAVE_CAP,
     MAX_STEPS,
@@ -173,7 +172,7 @@ def parse_arguments():
     args.output = (
         args.output
         or ROOT
-        / 'tuning_evaluation'
+        / 'tuning'
         / 'results'
         / f'centroid-{args.difficulty}-{datetime.now().strftime("%Y%m%d-%H%M%S-%f")}.json'
     )
@@ -189,7 +188,6 @@ def prepare_search(args):
             'initial': [(1.2, 0.3, 1.0), (1.4, 0.5, None)],
             'initial_seeds': INITIAL_SEEDS[:1],
             'refinement_seeds': REFINEMENT_SEEDS[:1],
-            'check_seeds': DEVELOPMENT_CHECK_SEEDS[:1],
             'cap': 1,
             'max_steps': 5000,
             'finalists': 1,
@@ -198,7 +196,6 @@ def prepare_search(args):
         'initial': initial_grid(),
         'initial_seeds': INITIAL_SEEDS,
         'refinement_seeds': REFINEMENT_SEEDS,
-        'check_seeds': DEVELOPMENT_CHECK_SEEDS,
         'cap': WAVE_CAP,
         'max_steps': MAX_STEPS,
         'finalists': 5,
@@ -226,19 +223,10 @@ def run_refinement(pool, plan, difficulty, initial):
     return top, refined
 
 
-def check_selected_configuration(pool, plan, difficulty, refined):
-    winner = refined[0]['configuration']
-    parameters = (winner['shoot_distance'], winner['centroid_tolerance'], winner['weight_offset'])
-    result = evaluate_stage(
-        pool, 'Development check', [parameters], plan['check_seeds'], plan['cap'], plan['max_steps'], difficulty
-    )[0]
-    return winner, result
-
-
-def build_results(args, plan, started, initial, top, refined, winner, check):
+def build_results(args, plan, started, initial, top, refined):
     files = (
-        'tuning_evaluation/centroid_tuning_evaluation.py',
-        'tuning_evaluation/common.py',
+        'tuning/centroid_tuning.py',
+        'tuning/common.py',
         'agents/centroid_agent.py',
         'professor_interface/server/logic.py',
     )
@@ -262,15 +250,13 @@ def build_results(args, plan, started, initial, top, refined, winner, check):
             'seed_sets': {
                 'initial': plan['initial_seeds'],
                 'refinement': plan['refinement_seeds'],
-                'development_check': plan['check_seeds'],
             },
             'ranking': 'highest cap rate; lowest mean lives lost; if none reach cap, highest waves then score; lowest mean ticks among capped games; configuration order breaks exact ties',
         },
         'initial': initial,
         'selected_for_refinement': [config_dict(c) for c in top],
         'refinement': refined,
-        'best_configuration': winner,
-        'development_check': check,
+        'best_configuration': refined[0]['configuration'],
     }
 
 
@@ -297,8 +283,7 @@ def main():
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         initial = run_initial_search(pool, plan, args.difficulty)
         top, refined = run_refinement(pool, plan, args.difficulty, initial)
-        winner, check = check_selected_configuration(pool, plan, args.difficulty, refined)
-    data = build_results(args, plan, started, initial, top, refined, winner, check)
+    data = build_results(args, plan, started, initial, top, refined)
     save_results(args, data)
 
 
