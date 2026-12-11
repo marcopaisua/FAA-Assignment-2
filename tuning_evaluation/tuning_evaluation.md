@@ -52,8 +52,9 @@ and evaluation games sequentially.
 All four evaluation scripts write a new JSON file in
 `tuning_evaluation/results/` **after completion** and accept `--output path.json`
 and `--smoke`. They do not overwrite existing results; smoke checks are not
-evaluations. Interrupted runs do not automatically resume. Git ignores results
-and model files, so retain what is needed for the report and submission. Scripted
+evaluations. Interrupted runs do not automatically resume. Git ignores evaluation
+results, while trained models in `models/` can be committed for the report and
+submission. Scripted
 results record source hashes; PPO results record model hashes, settings when
 available and library versions. Record the code revision for every experiment.
 
@@ -65,8 +66,8 @@ All training and evaluation commands default to `--difficulty standard`. Add
 
 ```bash
 python tuning_evaluation/centroid_tuning_evaluation.py --difficulty hard --workers 4
-python tuning_evaluation/ppo_tuning_evaluation.py --model checkpoints/ppo.zip --difficulty hard
-python -m ppo.train --output checkpoints/ppo-hard.zip --difficulty hard
+python tuning_evaluation/ppo_tuning_evaluation.py --model models/ppo.zip --difficulty hard
+python -m ppo.train --output models/ppo-hard.zip --difficulty hard
 ```
 
 Results and new PPO training settings record the selected difficulty. Evaluating
@@ -202,13 +203,14 @@ seeds only after the agents and evaluation protocol have been fixed.
 
 Install the optional dependency with `python -m pip install -e '.[ppo]'`.
 
-- `python -m ppo.train --output checkpoints/my-ppo.zip` trains a new model and
+- `python -m ppo.train --output models/my-ppo.zip` trains a new model and
   saves its settings alongside it. Output files are never intentionally overwritten.
-- `python tuning_evaluation/ppo_tuning_evaluation.py --model checkpoints/my-ppo.zip`
+- `python tuning_evaluation/ppo_tuning_evaluation.py --model models/my-ppo.zip`
   evaluates a fixed model on development-check seeds 1500–1599.
 - Add `--tune` to train three initial configurations, compare them on seeds
   1000–1029, and evaluate the selected model on 1500–1599. Candidate models are
-  saved in a new folder under `checkpoints/`. Training seed 11 is the default;
+  saved in a new folder under `models/` and can be committed. Training seed 11
+  is the default;
   use `--training-seed` to repeat with another seed and `--steps` to change the
   decision budget. Candidates are trained and evaluated sequentially.
 - The current candidates are `(gamma, learning rate)` = `(0.995, 0.0003)`,
@@ -228,7 +230,7 @@ cleared, or at 200,000 ticks. It observes 22 features and selects idle, left, ri
 or shoot once every three ticks. Rewards are +1 per positive 10-point score increase,
 +1 per wave cleared, -15 per life lost and -0.001 per tick. The score increase includes
 the game's wave bonus; negative score changes are not directly penalised. These are
-training rewards, not the reported game score. Defaults match the feasibility study:
+training rewards, not the reported game score. The initial settings are:
 600,000 decisions, learning rate 0.0003, discount factor 0.995, entropy 0.01,
 1024-decision rollouts, batch size 128, five epochs and two 64-neuron layers.
 Stable-Baselines3 completes whole rollouts, so the actual number of decisions can

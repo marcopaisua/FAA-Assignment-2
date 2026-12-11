@@ -103,7 +103,7 @@ def main():
     }
     if args.tune:
         # Run-specific folder preserves each candidate and its training settings.
-        model_dir = ROOT / 'checkpoints' / f'ppo-tuning-{stamp}'
+        model_dir = ROOT / 'models' / f'ppo-tuning-{stamp}'
         model_dir.mkdir(parents=True, exist_ok=False)
         screening_seeds = INITIAL_SEEDS[:2] if args.smoke else INITIAL_SEEDS
         screened = []

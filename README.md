@@ -13,6 +13,7 @@ A formal evaluation and baseline comparison remain to be completed.
 ├── Assignment Brief.pdf
 ├── agents/               # One shared copy of all agent code
 ├── ppo/                  # PPO inputs, training environment and script
+├── models/               # Trained models and their settings
 ├── hard_game/            # Optional harder progression and smooth formation motion
 ├── tests/                # Project and server compatibility tests
 ├── professor_interface/  # Reference server, original viewer and tests
@@ -183,14 +184,14 @@ shared training, development and final seed ranges and explains each search.
 PPO learns a policy from game rewards. Install its optional dependencies with
 `python -m pip install -e '.[ppo]'`. They are not required for the scripted agents.
 
-- Train a new model: `python -m ppo.train --output checkpoints/my-ppo.zip`
-- Run a model against either server: `python -m agents.ppo_agent --model checkpoints/my-ppo.zip`
-- The custom interface uses `checkpoints/ppo.zip` for its **PPO agent** option.
+- Train a new model: `python -m ppo.train --output models/my-ppo.zip`
+- Run a model against either server: `python -m agents.ppo_agent --model models/my-ppo.zip`
+- The custom interface uses `models/ppo.zip` for its **PPO agent** option.
   To use another model there, train it to that path when it does not already exist.
-- Models and their training settings are kept in the ignored `checkpoints/` folder.
-  The initial local `checkpoints/ppo.zip` is the feasibility-study checkpoint; it is
-  not part of the repository. Other users must train their own or obtain a model.
-- Evaluate: `python tuning_evaluation/ppo_tuning_evaluation.py --model checkpoints/ppo.zip`
+- Trained models and their settings are stored in `models/` and can be committed.
+  `models/ppo.zip` is an initial model trained on the standard game; it is not
+  yet a final tuned model. See [model details](models/README.md).
+- Evaluate: `python tuning_evaluation/ppo_tuning_evaluation.py --model models/ppo.zip`
 - Tune three initial configurations: `python tuning_evaluation/ppo_tuning_evaluation.py --tune`
 
 See the [tuning and evaluation guide](tuning_evaluation/tuning_evaluation.md) for seed

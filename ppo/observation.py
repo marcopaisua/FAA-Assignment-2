@@ -1,4 +1,4 @@
-"""Encode the public server observation exactly as in the PPO feasibility study."""
+"""Encode the public server observation for the trained PPO model."""
 
 import math
 
@@ -13,7 +13,7 @@ def encode(state):
     aliens = [a for a in state['aliens'] if a.get('active', True)]
     divers = sorted((a for a in aliens if a['is_diving']), key=lambda a: a['y'])
     x = state['player_x']
-    # Lower aliens carry more weight. Keep the study's formula for model compatibility.
+    # Lower aliens carry more weight. Keep the formula consistent with the trained model.
     weights = [1 / (max(0.1, a['y']) + 1) for a in aliens]
     weighted = sum(a['x'] * w for a, w in zip(aliens, weights)) / sum(weights) if aliens else x
     centroid = sum(a['x'] for a in aliens) / len(aliens) if aliens else x

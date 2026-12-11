@@ -42,8 +42,7 @@ coverage.xml
 /docs_out/
 *.log
 
-# Local experiment outputs and checkpoints
-/checkpoints/
+# Local experiment outputs
 /runs/
 /tuning_evaluation/results/
 /custom_interface/checkpoints/

@@ -11,7 +11,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 
 from ppo.environment import InvadersEnv
 
-DEFAULT_MODEL = Path('checkpoints/ppo.zip')
+DEFAULT_MODEL = Path('models/ppo.zip')
 
 
 class Progress(BaseCallback):
