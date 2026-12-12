@@ -149,6 +149,9 @@ not in `valid_actions` becomes idle. In the fast runner it chooses once every
 three game ticks; only the first tick receives that command. The live agent
 chooses once every three received state messages. Network scheduling and pauses
 can make those messages differ from exactly three simulation ticks.
+This fixed interval reduces PPO's decision rate from 30 to 10 choices per
+second and gives each action time to affect the game. It was chosen to limit
+training and inference work; it has not been tuned against other intervals.
 
 ### Network inputs
 

@@ -1,10 +1,13 @@
-"""Train and tune PPO on the shared development seed range."""
+"""Tune PPO in both modes and train one final model for each."""
 
 import argparse
 import hashlib
 import json
+import os
 import platform
+import shutil
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -12,115 +15,243 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
 import numpy as np
-import torch
 import stable_baselines3
+import torch
 from stable_baselines3 import PPO
+
 from ppo.environment import InvadersEnv
-from ppo.train import train
-from tuning.common import (
-    INITIAL_SEEDS,
-    WAVE_CAP,
-    MAX_STEPS,
-    summarise,
-    rank_key,
-)
+from ppo.observation import DECISION_INTERVAL
+from ppo.train import DEFAULT_STEPS, train
+from tuning.common import INITIAL_SEEDS, MAX_STEPS, WAVE_CAP, rank_key, summarise
 
 
-# Each entry is one complete configuration; edit this list to change the tuning candidates.
+# Keep this small initial comparison focused on gamma and learning rate.
 PPO_CONFIGURATIONS = (
     {'gamma': 0.995, 'learning_rate': 0.0003},
     {'gamma': 0.990, 'learning_rate': 0.0003},
     {'gamma': 0.995, 'learning_rate': 0.0001},
 )
+DIFFICULTIES = ('standard', 'hard')
+TRAINING_SEEDS = (11, 12, 13)
+RESULTS_DIRECTORY = ROOT / 'tuning' / 'results'
+MODEL_DIRECTORY = ROOT / 'models'
 
 
-def evaluate(model_path, seeds, cap, max_ticks, label, difficulty='standard'):
-    """Run one deterministic game per seed and summarise the outcomes."""
+def parse_arguments():
+    """Read tuning options from the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        '--training-decisions',
+        type=int,
+        default=DEFAULT_STEPS,
+        help='PPO decisions per trained model (each decision advances up to three game ticks)',
+    )
+    parser.add_argument('--output', type=Path, help='Combined results JSON path')
+    parser.add_argument('--smoke', action='store_true', help='Run a tiny workflow check, not an evaluation')
+    args = parser.parse_args()
+
+    if args.training_decisions < 1:
+        parser.error('Training decisions must be positive')
+    return args
+
+
+def prepare_run(args):
+    """Create the result path and shared metadata before any models are trained."""
+    timestamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    results_path = args.output or RESULTS_DIRECTORY / f'ppo-{timestamp}.json'
+    if results_path.exists():
+        raise FileExistsError(f'Results file already exists: {results_path}')
+
+    torch.set_num_threads(1)
+    return results_path, {
+        'created_at': datetime.now().astimezone().isoformat(),
+        'agent': 'ppo',
+        'difficulties': list(DIFFICULTIES),
+        'training_seeds': list(TRAINING_SEEDS),
+        'development_seeds': list(INITIAL_SEEDS),
+        'requested_training_decisions_per_model': 1_024 if args.smoke else args.training_decisions,
+        'maximum_game_ticks_per_model': (1_024 if args.smoke else args.training_decisions) * DECISION_INTERVAL,
+        'decision_interval_ticks': DECISION_INTERVAL,
+        'development_wave_cap': 1 if args.smoke else WAVE_CAP,
+        'development_tick_cap': 5_000 if args.smoke else MAX_STEPS,
+        'smoke': args.smoke,
+        'python': platform.python_version(),
+        'numpy': np.__version__,
+        'torch': torch.__version__,
+        'stable_baselines3': stable_baselines3.__version__,
+    }
+
+
+def evaluate_model(model_path, seeds, wave_cap, tick_cap, difficulty, label):
+    """Evaluate one saved model deterministically on fixed game seeds."""
     model = PPO.load(model_path, device='cpu')
     games = []
-    for i, seed in enumerate(seeds, 1):
-        env = InvadersEnv(seed_value=seed, wave_cap=cap, max_ticks=max_ticks, difficulty=difficulty)
-        state, _ = env.reset()
-        while True:
-            action, _ = model.predict(state, deterministic=True)
-            state, _, terminated, truncated, info = env.step(action)
-            if terminated or truncated:
-                break
-        info['seed'] = seed
-        info['agent_seed'] = None
-        games.append(info)
-        env.close()
-        print(f'\r{label}: {i}/{len(seeds)} games', end='\n' if i == len(seeds) else '', flush=True)
-    return summarise({'model': str(model_path)}, games)
+
+    for index, seed in enumerate(seeds, start=1):
+        env = InvadersEnv(
+            seed_value=seed,
+            wave_cap=wave_cap,
+            max_ticks=tick_cap,
+            difficulty=difficulty,
+        )
+        try:
+            state, _ = env.reset()
+            while True:
+                action, _ = model.predict(state, deterministic=True)
+                state, _, terminated, truncated, info = env.step(action)
+                if terminated or truncated:
+                    break
+            info['seed'] = seed
+            info['agent_seed'] = None
+            games.append(info)
+        finally:
+            env.close()
+
+        print(f'\r{label}: {index}/{len(seeds)} games', end='\n' if index == len(seeds) else '', flush=True)
+
+    return games
+
+
+def train_and_evaluate_candidate(settings, candidate_index, training_seeds, seeds, limits, difficulty, model_dir, steps):
+    """Train one configuration across seeds and pool its development games."""
+    wave_cap, tick_cap = limits
+    training_runs = []
+
+    for training_seed in training_seeds:
+        model_path = model_dir / f'candidate-{candidate_index}-seed-{training_seed}.zip'
+        print(f'  Training seed {training_seed}', flush=True)
+        training_config = train(
+            model_path,
+            steps=steps,
+            seed=training_seed,
+            difficulty=difficulty,
+            **settings,
+        )
+        games = evaluate_model(
+            model_path,
+            seeds,
+            wave_cap,
+            tick_cap,
+            difficulty,
+            f'Candidate {candidate_index}, seed {training_seed}',
+        )
+        run = summarise({}, games)
+        run['training_seed'] = training_seed
+        run['training'] = training_config
+        run['model_sha256'] = hashlib.sha256(model_path.read_bytes()).hexdigest()
+        run['temporary_model_path'] = str(model_path)
+        training_runs.append(run)
+
+    pooled_games = [game for run in training_runs for game in run['games']]
+    candidate = summarise(dict(settings), pooled_games)
+    candidate['training_runs'] = training_runs
+    return candidate
+
+
+def tune_difficulty(difficulty, seeds, limits, model_dir, steps):
+    """Compare all fixed PPO configurations for one game mode."""
+    candidates = []
+    for index, settings in enumerate(PPO_CONFIGURATIONS, start=1):
+        print(f'{difficulty}: candidate {index}/{len(PPO_CONFIGURATIONS)} {settings}', flush=True)
+        candidates.append(
+            train_and_evaluate_candidate(
+                settings,
+                index,
+                TRAINING_SEEDS,
+                seeds,
+                limits,
+                difficulty,
+                model_dir / difficulty,
+                steps,
+            )
+        )
+
+    candidates.sort(key=rank_key)
+    return candidates[0], candidates
+
+
+def retain_best_checkpoint(difficulty, selected_candidate, smoke):
+    """Keep the best seed's checkpoint from the selected configuration."""
+    model_path = MODEL_DIRECTORY / f'ppo-{difficulty}.zip'
+    if smoke:
+        return {'model': 'not saved during smoke run'}
+
+    best_run = min(selected_candidate['training_runs'], key=rank_key)
+    source_path = Path(best_run['temporary_model_path'])
+    settings_path = model_path.with_suffix('.json')
+    with tempfile.TemporaryDirectory(prefix='.ppo-final-', dir=MODEL_DIRECTORY) as temporary:
+        staged_model = Path(temporary) / model_path.name
+        staged_settings = staged_model.with_suffix('.json')
+        shutil.copy2(source_path, staged_model)
+        shutil.copy2(source_path.with_suffix('.json'), staged_settings)
+        os.replace(staged_model, model_path)
+        os.replace(staged_settings, settings_path)
+    print(
+        f"Selected {difficulty} checkpoint from training seed {best_run['training_seed']}: {model_path}",
+        flush=True,
+    )
+    return {
+        'model': str(model_path),
+        'training_seed': best_run['training_seed'],
+        'evaluation': best_run['summary'],
+        'sha256': hashlib.sha256(model_path.read_bytes()).hexdigest(),
+    }
+
+
+def run_pipeline(args, results_path, metadata, started_at):
+    """Tune both modes, train their final models and save one combined report."""
+    seeds = INITIAL_SEEDS[:2] if args.smoke else INITIAL_SEEDS
+    limits = (1, 5_000) if args.smoke else (WAVE_CAP, MAX_STEPS)
+    steps = 1_024 if args.smoke else args.training_decisions
+    results = {}
+
+    with tempfile.TemporaryDirectory(prefix='ppo-tuning-candidates-') as temporary:
+        candidate_root = Path(temporary)
+        for difficulty in DIFFICULTIES:
+            print(f'\nTuning {difficulty} mode', flush=True)
+            selected_candidate, candidates = tune_difficulty(
+                difficulty,
+                seeds,
+                limits,
+                candidate_root,
+                steps,
+            )
+            final_model = retain_best_checkpoint(difficulty, selected_candidate, args.smoke)
+            results[difficulty] = {
+                'selected_configuration': selected_candidate['configuration'],
+                'candidates': candidates,
+                'final_model': final_model,
+            }
+
+        # Candidate paths refer to the temporary training directory and are no
+        # longer useful once the selected models have been copied to models/.
+        for mode in results.values():
+            for candidate in mode['candidates']:
+                for run in candidate['training_runs']:
+                    run.pop('temporary_model_path', None)
+
+    report = {
+        'metadata': {
+            **metadata,
+            'elapsed_seconds': time.monotonic() - started_at,
+        },
+        'modes': results,
+    }
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    with results_path.open('x') as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+        stream.write('\n')
+    print(f'Combined tuning results saved: {results_path}', flush=True)
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--steps', type=int, default=600000, help='Training decisions per configuration')
-    p.add_argument('--training-seed', type=int, default=11)
-    p.add_argument('--output', type=Path, help='New results JSON file')
-    p.add_argument('--smoke', action='store_true', help='Run a tiny workflow check, not an evaluation')
-    p.add_argument('--difficulty', choices=('standard', 'hard'), default='standard')
-    args = p.parse_args()
-    if args.steps < 1 or args.training_seed < 0:
-        p.error('Training steps must be positive and training seed non-negative')
-    stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-    output = args.output or ROOT / 'tuning' / 'results' / f'ppo-{stamp}.json'
-    if output.exists():
-        p.error(f'Output already exists: {output}')
-    cap, max_ticks = (1, 5000) if args.smoke else (WAVE_CAP, MAX_STEPS)
-    seeds = INITIAL_SEEDS[:2] if args.smoke else INITIAL_SEEDS
-    torch.set_num_threads(1)
-    started = time.monotonic()
-    data = {
-        'metadata': {
-            'created_at': datetime.now().astimezone().isoformat(),
-            'agent': 'ppo',
-            'difficulty': args.difficulty,
-            'method': 'selected game logic, deterministic PPO; one decision per three ticks',
-            'fps': 30,
-            'wave_cap_cleared': cap,
-            'max_steps': max_ticks,
-            'smoke': args.smoke,
-            'python': platform.python_version(),
-            'numpy': np.__version__,
-            'torch': torch.__version__,
-            'stable_baselines3': stable_baselines3.__version__,
-            'seed_group': 'development',
-            'seeds': list(seeds),
-        }
-    }
-    # Run-specific folder preserves each candidate and its training settings.
-    model_dir = ROOT / 'models' / f'ppo-tuning-{stamp}'
-    model_dir.mkdir(parents=True, exist_ok=False)
-    screened = []
-    for i, settings in enumerate(PPO_CONFIGURATIONS, 1):
-        model_path = model_dir / f'candidate-{i}.zip'
-        print(f'Candidate {i}/{len(PPO_CONFIGURATIONS)}: {settings}', flush=True)
-        config = train(
-            model_path,
-            steps=1024 if args.smoke else args.steps,
-            seed=args.training_seed,
-            difficulty=args.difficulty,
-            **settings,
-        )
-        result = evaluate(model_path, seeds, cap, max_ticks, f'Candidate {i}', args.difficulty)
-        result['configuration'].update(config)
-        result['configuration']['sha256'] = hashlib.sha256(model_path.read_bytes()).hexdigest()
-        screened.append(result)
-    # Select the best model on the screening games.
-    screened.sort(key=rank_key)
-    selected = screened[0]['configuration']['model']
-    data['screening'] = {'seeds': list(seeds), 'candidates': screened}
-    data['selected_model'] = selected
-
-    data['metadata']['elapsed_seconds'] = time.monotonic() - started
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open('x') as stream:
-        json.dump(data, stream, indent=2, allow_nan=False)
-        stream.write('\n')
-    print(f'Results saved: {output}', flush=True)
+    """Run the complete two-mode tuning and final-model workflow."""
+    args = parse_arguments()
+    results_path, metadata = prepare_run(args)
+    started_at = time.monotonic()
+    run_pipeline(args, results_path, metadata, started_at)
 
 
 if __name__ == '__main__':

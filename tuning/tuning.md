@@ -58,13 +58,13 @@ available and library versions. Record the code revision for every experiment.
 
 ## Select the difficulty
 
-All training and tuning commands default to `--difficulty standard`. Add
-`--difficulty hard` to any of the three tuning scripts, or to
-`python -m ppo.train`, to use the hard variant. For example:
+The centroid tuning scripts default to `--difficulty standard`; add
+`--difficulty hard` to tune their hard-mode settings. The PPO tuning script
+always runs both modes. Direct PPO training still accepts a difficulty option.
+For example:
 
 ```bash
 python tuning/centroid_tuning.py --difficulty hard --workers 4
-python tuning/ppo_tuning.py --difficulty hard
 python -m ppo.train --output models/ppo-hard.zip --difficulty hard
 ```
 
@@ -148,14 +148,14 @@ those settings; use `--equal-weight` to override the weighted centroid's offset.
 | Random | No behaviour settings; its separate random generator uses the game seed | Nothing: it is the unchanged baseline |
 | Simple centroid | Selected shooting distance 1.9 cells; movement tolerance 0.8 cells in both modes | Both: test when to shoot and how close to follow the mean |
 | Weighted centroid | Standard: 1.9 / 0.4 / 1; hard: 2.2 / 0.2 / 4 (distance / tolerance / offset); exponent fixed at 1 | Distance, tolerance and offset/equal weighting: test interception, positioning and relative influence of low aliens |
-| PPO | Network, rewards, decision interval and training settings below | Initially gamma and learning rate only: test the value of future rewards and update size using three configurations |
+| PPO | Training, PPO optimiser, network, reward and game settings below | Gamma and learning rate only: test the value of future rewards and update size using three configurations |
 
-PPO's reward, input features, two 64-neuron layers, three-tick decision interval
-and remaining training settings are fixed in the current tuning script. The
-initial candidate list is `PPO_CONFIGURATIONS` in `ppo_tuning.py`;
-it can be edited. The PPO `--training-seed` changes the random training run,
-but one tuning invocation uses only one such seed for all candidates. Repeat
-with other training seeds to assess variation.
+PPO's reward, input features, network size, three-tick decision interval and
+remaining training settings are fixed during a tuning run. The candidate list
+is `PPO_CONFIGURATIONS` in `ppo_tuning.py`. Each candidate is trained with seeds
+11, 12 and 13 by default, then evaluated on the same 30 development game seeds.
+The candidate summary pools all 90 games and also keeps each training run's
+summary so variation between training seeds remains visible.
 
 ## Weighted centroid
 
@@ -215,32 +215,99 @@ Install the optional dependency with `python -m pip install -e '.[ppo]'`.
 
 - `python -m ppo.train --output models/my-ppo.zip` trains a new model and
   saves its settings alongside it. Output files are never intentionally overwritten.
-- `python tuning/ppo_tuning.py` trains three initial configurations, compares them on seeds
-  1000–1029 and selects the best model. Candidate models are
-  saved in a new folder under `models/` and can be committed. Training seed 11
-  is the default. Use `--training-seed` to repeat with another seed and `--steps` to change the
-  decision budget. Candidates are trained and evaluated sequentially.
+- `python tuning/ppo_tuning.py` runs the full workflow for both difficulties:
+  it trains three configurations with three seeds each, evaluates them on seeds
+  1000–1029, selects settings, then retains the best evaluated seed model from
+  the winning configuration for each mode. It saves
+  two final model archives plus one combined results JSON. Candidate checkpoints
+  are temporary. Use `--training-decisions` to change the PPO decision budget
+  per model. The default run evaluates 270 games per mode.
 - The current candidates are `(gamma, learning rate)` = `(0.995, 0.0003)`,
   `(0.990, 0.0003)` and `(0.995, 0.0001)`. These are three explicit combinations,
-  not a full grid. Each is trained once with the same training seed. Select by
-  highest cap rate, then most average waves, fewest average lives lost, highest
-  average score and fewest average ticks among capped games; exact ties retain
-  candidate order. There is no automatic evaluation after this selection.
+  not a full grid. Each is trained with the same three training seeds and ranked
+  over its 90 development games. Selection uses highest cap rate, then most
+  average waves, fewest average lives lost, highest average score and fewest
+  average ticks among capped games; exact ties retain candidate order. Each
+  candidate's result also includes per-training-seed summaries.
+- After selecting settings independently for each mode, the script keeps the
+  best of its three evaluated training-seed checkpoints for that configuration.
+  It writes `models/ppo-standard.zip` and `models/ppo-hard.zip`, plus one JSON
+  settings file beside each model.
 - `--smoke` runs a tiny workflow check, not an evaluation. Results are saved as
   JSON under `tuning/results/` by default, including each game and its
   ending. Tuning games use the standard 200-wave and 200,000-tick limits.
 
-PPO training samples game seeds 0–999, and each game ends on defeat, at 50 waves
-cleared, or at 200,000 ticks. It observes 22 features and selects idle, left, right
-or shoot once every three ticks. Rewards are +1 per positive 10-point score increase,
-+1 per wave cleared, -15 per life lost and -0.001 per tick. The score increase includes
-the game's wave bonus; negative score changes are not directly penalised. These are
-training rewards, not the reported game score. The initial settings are:
-600,000 decisions, learning rate 0.0003, discount factor 0.995, entropy 0.01,
-1024-decision rollouts, batch size 128, five epochs and two 64-neuron layers.
-Stable-Baselines3 completes whole rollouts, so the actual number of decisions can
-slightly exceed the requested budget. The PPO policy and value networks each have
-two hidden layers of 64 neurons. Other PPO settings use library defaults. The
-model is evaluated deterministically. See the [PPO design record](../docs/agent-design.md#ppo-agent)
-for its 22 inputs and action rules. Live network scheduling can differ from the
-fast runner; compare a few runs on both servers before drawing conclusions.
+### Settings and tuning scope
+
+The table lists the choices that shape PPO training. **Tuned** means the current
+tuning script compares that setting; **fixed** means it stays the same across
+candidates. A command-line option can change a setting without making it part of
+the tuning search.
+
+| Setting | Initial value | Status | How it is set |
+|---|---:|---|---|
+| Training decision budget | 400,000 PPO decisions requested per model (actual count rounds up to a complete 1,024-decision rollout) | Fixed for comparisons; command-line adjustable | `--training-decisions` in the all-in-one tuning script; `--steps` in direct training |
+| PPO training seed | 11, 12 and 13 for candidates | Three independent runs per candidate; retain the best evaluated seed for each selected configuration | `TRAINING_SEEDS` in `ppo_tuning.py`; `--seed` in direct training |
+| Discount factor, gamma | 0.995 | **Tuned**; candidates also include 0.990 | `PPO_CONFIGURATIONS` |
+| Learning rate | 0.0003 | **Tuned**; candidates also include 0.0001 | `PPO_CONFIGURATIONS` |
+| Entropy coefficient | 0.01 | Fixed | `--entropy` for direct training |
+| Policy and value network | Separate MLPs, each with two 64-unit hidden layers | Fixed in tuning | `--hidden` changes both layer widths for direct training |
+| Rollout length | 1,024 decisions | Fixed | `ROLLOUT_STEPS` in `ppo/train.py` |
+| Minibatch size | 128 | Fixed | `BATCH_SIZE` in `ppo/train.py` |
+| Optimisation epochs | 5 | Fixed | `OPTIMIZATION_EPOCHS` in `ppo/train.py` |
+| Other PPO optimiser settings | GAE lambda 0.95; clip range 0.2; value coefficient 0.5; max gradient norm 0.5; advantage normalisation on; value clipping and target KL unset; state-dependent exploration off | Fixed | Stable-Baselines3 defaults; its version is pinned in `pyproject.toml` |
+| Network activation and initialisation | Tanh activation; orthogonal initialisation on | Fixed | Stable-Baselines3 `MlpPolicy` defaults |
+| Device | CPU | Fixed | `ppo/train.py` |
+| Difficulty | Standard and hard | The all-in-one tuning script runs both modes | `DIFFICULTIES` in `ppo_tuning.py`; direct training accepts `--difficulty` |
+| Game seeds during training | Sampled from 0–999 | Fixed seed range; sequence depends on the PPO training seed | `ppo/environment.py` |
+| Episode end during training | Defeat, 50 waves cleared or 200,000 ticks | Fixed | `InvadersEnv` in `ppo/environment.py` |
+| Training reward | +1 per 10 positive score points, +1 per wave, -15 per life lost, -0.001 per tick | Fixed | `InvadersEnv.step` |
+| Observation and actions | 22 current-state features; idle, left, right or shoot | Fixed | `ppo/observation.py` |
+| Action interval | One choice per 3 game ticks; action applies on first tick | Fixed | `DECISION_INTERVAL` in `ppo/observation.py` |
+| Game rate | 30 ticks per simulated second | Fixed | `FPS` in `ppo/environment.py` |
+| Evaluation games per candidate | Development seeds 1000–1029; 90 games per configuration; deterministic actions; 200-wave and 200,000-tick limits | Fixed | `ppo_tuning.py` and `tuning/common.py` |
+
+In short, this is a small initial search: **only gamma and learning rate are
+tuned**. Training decisions and output path are adjustable run options, but are
+not part of the candidate search. The script runs both difficulties in one
+invocation, uses temporary candidate checkpoints, selects each mode's best
+evaluated checkpoint from its winning configuration, and saves one combined
+results JSON. Candidate checkpoints are removed when the script finishes; the
+two final model archives and their metadata remain in `models/`. The retained
+seed was selected on development seeds, so its score there is optimistic; use
+the reserved final seeds to estimate performance.
+Network shape, reward, observations, actions and game limits remain fixed so
+the initial comparisons stay focused. Stable-Baselines3 finishes complete
+rollouts, so actual decisions can slightly exceed the requested budget. Models
+are evaluated deterministically. The score reward includes a wave bonus when it
+increases; score decreases are not directly penalised. Training rewards are
+separate from the game's reported score.
+
+See the [PPO design record](../docs/agent-design.md#ppo-agent) for the observation
+features and action rules. Live server scheduling can differ from the fast
+runner, so check selected models on both interfaces before drawing conclusions.
+
+### Latest PPO tuning results
+
+Run on 12 December 2026 with training seeds 11, 12 and 13, 400,000 requested
+PPO decisions per candidate model, and development game seeds 1000–1029. Each
+candidate's metrics below pool its 90 games. The full per-game records and
+per-training-seed summaries are in the combined JSON under `tuning/results/`.
+
+| Difficulty | Gamma | Learning rate | Cap reached | Mean waves cleared | Mean lives lost |
+|---|---:|---:|---:|---:|---:|
+| Standard | 0.990 | 0.0003 | 4/90 | 79.16 | 2.92 |
+| Standard | 0.995 | 0.0003 | 0/90 | 48.39 | 3.00 |
+| Standard | 0.995 | 0.0001 | 0/90 | 10.26 | 3.00 |
+| Hard | 0.990 | 0.0003 | 0/90 | 18.67 | 3.00 |
+| Hard | 0.995 | 0.0003 | 0/90 | 17.30 | 3.00 |
+| Hard | 0.995 | 0.0001 | 0/90 | 7.87 | 3.00 |
+
+The selected settings are **gamma 0.990, learning rate 0.0003** for both modes.
+The retained standard checkpoint is from training seed 11: it reached the cap
+in 3/30 development games and averaged 97.4 waves. The other seeds averaged
+98.37 waves (1/30 capped) and 41.70 waves (0/30 capped). The retained hard
+checkpoint is also from seed 11 and averaged 19.3 waves, with no cap-reaching
+games. Since the best seed was selected using these same development games,
+evaluate the final models on reserved seeds before treating these numbers as
+general performance.

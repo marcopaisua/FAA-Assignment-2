@@ -194,7 +194,8 @@ PPO learns a policy from game rewards. Install its optional dependencies with
 - Trained models and their settings are stored in `models/` and can be committed.
   `models/ppo.zip` is an initial model trained on the standard game; it is not
   yet a final tuned model. See [model details](models/README.md).
-- Tune three initial configurations: `python tuning/ppo_tuning.py`
+- Tune both modes and train their final models in one run:
+  `python tuning/ppo_tuning.py` (400,000 PPO decisions per model by default).
 
 See the [tuning guide](tuning/tuning.md) for seed
 ranges, rewards, options and interpretation. The live agent acts once per three
@@ -397,9 +398,10 @@ python -m unittest discover -s tests -v
 Both centroid agents have been tuned on standard and hard difficulty. A final
 baseline comparison and full-game professor-server reproducibility check remain.
 
-- **Train and tune PPO:** compare the initial configurations and independent
-  training seeds, then select and record a model. Keep the random and simple
-  scripted agents as baselines.
+- **Finish PPO:** the combined tuning run has trained `ppo-standard.zip` and
+  `ppo-hard.zip`. Validate the models in the server interfaces
+  and assess them on the reserved final seeds; see the [PPO results and caveats](tuning/tuning.md#latest-ppo-tuning-results).
+  Keep the random and simple scripted agents as baselines.
 - **Complete a fair comparison:** evaluate all selected agents, including the
   random and simple scripted baselines, under the same game, 30 FPS, starting
   wave, seeds and stopping rules. Reserve game seeds 2000–2099 for the final
